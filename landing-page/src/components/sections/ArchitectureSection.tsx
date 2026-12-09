@@ -180,7 +180,17 @@ const DIAGRAM_DESCRIPTION =
 const PILLAR_TONES: readonly SurfaceTone[] = ['neutral', 'warm', 'sky']
 
 function TopologyNode({ node }: { readonly node: DiagramNode }) {
+  const positionedLines: Array<{
+    readonly line: DiagramNode['lines'][number]
+    readonly style: (typeof LINE_STYLE)[DiagramNode['lines'][number]['kind']]
+    readonly y: number
+  }> = []
   let baseline = node.y + NODE_PADDING_TOP
+  for (const line of node.lines) {
+    const style = LINE_STYLE[line.kind]
+    baseline += style.advance
+    positionedLines.push({ line, style, y: baseline })
+  }
 
   return (
     <g>
@@ -193,21 +203,17 @@ function TopologyNode({ node }: { readonly node: DiagramNode }) {
         strokeWidth={node.tone === 'hub' ? 1.75 : 1}
         className={NODE_TONE[node.tone]}
       />
-      {node.lines.map((line) => {
-        const style = LINE_STYLE[line.kind]
-        baseline += style.advance
-        return (
-          <text
-            key={line.text}
-            x={node.x + NODE_PADDING_X}
-            y={baseline}
-            fontSize={style.size}
-            className={style.className}
-          >
-            {line.text}
-          </text>
-        )
-      })}
+      {positionedLines.map(({ line, style, y }) => (
+        <text
+          key={line.text}
+          x={node.x + NODE_PADDING_X}
+          y={y}
+          fontSize={style.size}
+          className={style.className}
+        >
+          {line.text}
+        </text>
+      ))}
     </g>
   )
 }
