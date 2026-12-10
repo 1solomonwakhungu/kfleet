@@ -7,7 +7,7 @@ toolchain go1.26.11
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/google/uuid v1.6.0
-	github.com/mark3labs/mcp-go v1.6.0
+	github.com/mark3labs/mcp-go v1.8.0
 	golang.org/x/crypto v0.59.0
 	golang.org/x/mod v0.43.0
 	k8s.io/api v0.37.2
