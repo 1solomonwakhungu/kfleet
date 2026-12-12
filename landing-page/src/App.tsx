@@ -9,40 +9,47 @@ import { MetricsStrip } from '@/components/sections/MetricsStrip'
 import { Navbar } from '@/components/sections/Navbar'
 import { QuickstartSection } from '@/components/sections/QuickstartSection'
 import { SiteFooter } from '@/components/sections/SiteFooter'
+import { SpecTableSection } from '@/components/sections/SpecTableSection'
 import { TradeoffsAndFaqSection } from '@/components/sections/TradeoffsAndFaqSection'
 
 type TonalTheme = 'light' | 'dark'
 
-function readInitialTheme(): TonalTheme {
-  if (typeof document === 'undefined') {
-    return 'light'
+const themeListeners = new Set<() => void>()
+
+function subscribeTheme(listener: () => void) {
+  themeListeners.add(listener)
+  return () => {
+    themeListeners.delete(listener)
   }
+}
+
+function getClientTheme(): TonalTheme {
   return document.documentElement.dataset.tonalTheme === 'dark' ? 'dark' : 'light'
 }
 
-function App() {
-  const [theme, setTheme] = React.useState<TonalTheme>(readInitialTheme)
+function getServerTheme(): TonalTheme {
+  return 'light'
+}
 
-  React.useEffect(() => {
-    document.documentElement.dataset.tonalTheme = theme
-  }, [theme])
+function App() {
+  const theme = React.useSyncExternalStore(subscribeTheme, getClientTheme, getServerTheme)
 
   const toggleTheme = React.useCallback(() => {
-    setTheme((prev) => {
-      const next: TonalTheme = prev === 'dark' ? 'light' : 'dark'
-      try {
-        window.localStorage.setItem('kfleet-tonal-theme', next)
-      } catch {
-        // Ignore storage access errors in restricted browsers.
-      }
-      return next
-    })
+    const next: TonalTheme = getClientTheme() === 'dark' ? 'light' : 'dark'
+    document.documentElement.dataset.tonalTheme = next
+    try {
+      window.localStorage.setItem('kfleet-tonal-theme', next)
+    } catch {
+      // Ignore storage access errors in restricted browsers.
+    }
+    for (const listener of themeListeners) {
+      listener()
+    }
   }, [])
 
   return (
     <div
       id="top"
-      data-tonal-theme={theme}
       className="flex min-h-svh flex-col bg-[var(--t-bg)] text-[var(--t-ink)] transition-colors duration-200"
     >
       <a
@@ -59,6 +66,7 @@ function App() {
       >
         <HeroSection />
         <MetricsStrip />
+        <SpecTableSection />
         <FeaturesBento />
         <McpSection />
         <ArchitectureSection />
