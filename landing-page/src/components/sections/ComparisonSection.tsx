@@ -1,25 +1,40 @@
-import { Check, Minus } from 'lucide-react'
+import { Check, Copy, Minus } from 'lucide-react'
 import { Section, SectionHeader } from '@/components/section'
 import { siteCopy } from '@/content/siteCopy'
+import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { cn } from '@/lib/utils'
 
 function ComparisonValue({ value, isKfleet }: { readonly value: string; readonly isKfleet: boolean }) {
-  const isEmptyValue = value === 'None' || value === 'No'
+  const isNegative =
+    value === 'None' ||
+    value === 'None built in' ||
+    value.startsWith('None (') ||
+    value.startsWith('No —')
 
-  if (isKfleet && isEmptyValue) {
-    return (
-      <span className="inline-flex items-center gap-1.5 font-medium text-[var(--t-ink)]">
-        <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--t-chip-mint-fg)]" />
-        {value}
-      </span>
-    )
+  if (isKfleet) {
+    const isHighlight =
+      value.startsWith('Yes —') ||
+      value.startsWith('Strict read-only') ||
+      value.startsWith('$0') ||
+      value.startsWith('14 MB')
+
+    if (isHighlight) {
+      return (
+        <span className="inline-flex items-start gap-1.5 font-medium text-[var(--t-ink)]">
+          <Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[var(--t-chip-mint-fg)]" />
+          <span>{value}</span>
+        </span>
+      )
+    }
+
+    return value
   }
 
-  if (value === 'None') {
+  if (isNegative) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[var(--t-ink-muted)]">
-        <Minus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-        {value}
+      <span className="inline-flex items-start gap-1.5 text-[var(--t-ink-muted)]">
+        <Minus aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span>{value}</span>
       </span>
     )
   }
@@ -30,6 +45,7 @@ function ComparisonValue({ value, isKfleet }: { readonly value: string; readonly
 export function ComparisonSection() {
   const { comparison } = siteCopy
   const [capabilityColumn, ...productColumns] = comparison.columns
+  const { copied, copy } = useCopyToClipboard('comparison_quick_deploy_copied')
 
   return (
     <Section id={comparison.id} aria-labelledby="compare-heading">
@@ -100,8 +116,24 @@ export function ComparisonSection() {
           </table>
         </div>
 
-        <div className="border-t border-[var(--t-border-subtle)] bg-[var(--t-surface)]/65 px-6 py-4">
+        <div className="flex flex-col gap-3 border-t border-[var(--t-border-subtle)] bg-[var(--t-surface)]/65 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-[13px] text-pretty text-[var(--t-ink-muted)]">{comparison.footnote}</p>
+          <button
+            type="button"
+            onClick={() => void copy(comparison.quickDeploy.command)}
+            aria-label={`Copy ${comparison.quickDeploy.label}`}
+            className="inline-flex max-w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-full border border-[var(--t-border-subtle)] bg-[var(--t-elevated)] px-3.5 py-1.5 font-mono text-[12px] text-[var(--t-ink-secondary)] transition-colors duration-200 hover:bg-[var(--t-surface-muted)] hover:text-[var(--t-ink)]"
+          >
+            <span aria-hidden="true" className="text-[var(--t-ink-muted)] select-none">
+              $
+            </span>
+            <code className="truncate">{comparison.quickDeploy.command}</code>
+            {copied ? (
+              <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--t-chip-mint-fg)]" />
+            ) : (
+              <Copy aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[var(--t-ink-muted)]" />
+            )}
+          </button>
         </div>
       </div>
     </Section>
