@@ -23,15 +23,20 @@ type Server struct {
 	server *mcpserver.MCPServer
 }
 
-// NewServer constructs an MCP server and registers all kfleet tools.
+// NewServer constructs an MCP server and registers all read-only kfleet tools,
+// prompts, and resources.
 func NewServer(hub *hubclient.Client) *Server {
 	server := mcpserver.NewMCPServer(
 		"kfleet",
 		version.String(),
 		mcpserver.WithToolCapabilities(false),
-		mcpserver.WithInstructions("Inspect and diagnose Kubernetes clusters managed by kfleet."),
+		mcpserver.WithPromptCapabilities(false),
+		mcpserver.WithResourceCapabilities(false, false),
+		mcpserver.WithInstructions("Inspect and diagnose Kubernetes clusters managed by kfleet. All tools, prompts, and resources are strictly read-only; prefer diagnose_cluster for single-cluster triage and include kfleet Web UI deep links (uiUrl) when sharing findings."),
 	)
 	registerTools(server, hub)
+	registerPrompts(server, hub)
+	registerResources(server, hub)
 	return &Server{server: server}
 }
 
@@ -43,9 +48,9 @@ func (s *Server) Serve(ctx context.Context) error {
 	return mcpserver.NewStdioServer(s.server).Listen(ctx, os.Stdin, os.Stdout)
 }
 
-// RunStdio configures and runs the MCP server using KFLEET_HUB_URL and, unless
-// the target hub reports demoMode=true, KFLEET_HUB_USERNAME and
-// KFLEET_HUB_PASSWORD.
+// RunStdio configures and runs the MCP server using KFLEET_HUB_URL, optional
+// KFLEET_TENANT_ID, and, unless the target hub reports demoMode=true,
+// KFLEET_HUB_USERNAME and KFLEET_HUB_PASSWORD.
 func RunStdio() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
