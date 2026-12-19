@@ -1,4 +1,5 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { Spinner } from '@primer/react'
 
 import { useAuth } from './auth/AuthContext'
 import { ApplicationShell } from './components/layout/ApplicationShell'
@@ -11,6 +12,7 @@ import PolicyDashboard from './pages/PolicyDashboard'
 import Users from './pages/Users'
 import AuditLog from './pages/AuditLog'
 import NotFound from './pages/NotFound'
+import styles from './App.module.css'
 
 export function App() {
   return (
@@ -38,8 +40,11 @@ function RequireAuthentication() {
 
   if (loading) {
     return (
-      <main className="grid min-h-dvh place-items-center bg-background text-sm text-muted">
-        Checking session…
+      <main className={styles.sessionLoading}>
+        <div className={styles.sessionLoadingInner} role="status" aria-live="polite">
+          <Spinner size="small" />
+          <span>Checking session…</span>
+        </div>
       </main>
     )
   }

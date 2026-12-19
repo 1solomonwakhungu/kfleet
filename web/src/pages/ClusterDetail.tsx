@@ -1,12 +1,14 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Breadcrumbs, Button, Flash, Heading, UnderlineNav } from '@primer/react'
 import { Blankslate } from '@primer/react/experimental'
 import { AlertIcon, SyncIcon } from '@primer/octicons-react'
 
 import { ClusterOverview, ClusterOverviewSkeleton } from '../components/cluster-overview/ClusterOverview'
+import { DiagnosticsCallout } from '../components/detail/DiagnosticsCallout'
 import { NamespaceSelector } from '../components/detail/NamespaceSelector'
 import { SearchFilter } from '../components/detail/SearchFilter'
+import { ShareIncidentMenu } from '../components/detail/ShareIncidentMenu'
 import { PodsTab } from '../components/detail/PodsTab'
 import { ServicesTab } from '../components/detail/ServicesTab'
 import { DeploymentsTab } from '../components/detail/DeploymentsTab'
@@ -16,6 +18,7 @@ import { OperationalTimeline } from '../components/detail/OperationalTimeline'
 import { RemoveClusterCard } from '../components/admin/RemoveClusterCard'
 import { useClusterDetail } from '../hooks/useClusterDetail'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { diagnoseCluster } from '../lib/diagnostics'
 import type { PodInfo } from '../types/resources'
 import layout from '../styles/layout.module.css'
 import styles from './ClusterDetail.module.css'
@@ -35,15 +38,16 @@ export default function ClusterDetail() {
         : 'Loading · kfleet',
   )
   const [searchParams, setSearchParams] = useSearchParams()
-  const [search, setSearch] = useState('')
 
   const tabParam = searchParams.get('tab')
   const tab: TabKey = tabParam && (TAB_KEYS as string[]).includes(tabParam) ? (tabParam as TabKey) : 'pods'
   const podParam = searchParams.get('pod') ?? undefined
+  const search = searchParams.get('q') ?? ''
 
-  // The active tab, namespace filter, and logs pod live in the URL so cluster
-  // views can be shared and refreshed. Only non-default values are written:
-  // the pods tab, all namespaces, and no pod selection leave the query empty.
+  // The active tab, namespace filter, search query, and logs pod live in the
+  // URL so cluster views can be shared and refreshed. Only non-default values
+  // are written: the pods tab, all namespaces, empty search, and no pod leave
+  // the query empty.
   const updateParams = useCallback(
     (mutate: (params: URLSearchParams) => void) => {
       const params = new URLSearchParams(searchParams)
@@ -51,6 +55,19 @@ export default function ClusterDetail() {
       setSearchParams(params, { replace: true })
     },
     [searchParams, setSearchParams],
+  )
+
+  const setSearch = useCallback(
+    (next: string) => {
+      updateParams((params) => {
+        if (next.trim()) {
+          params.set('q', next)
+        } else {
+          params.delete('q')
+        }
+      })
+    },
+    [updateParams],
   )
 
   const selectTab = useCallback(
@@ -124,6 +141,17 @@ export default function ClusterDetail() {
     [detail.deployments.data, detail.namespace],
   )
 
+  const findings = useMemo(
+    () =>
+      diagnoseCluster({
+        cluster: detail.cluster,
+        nodes: detail.nodes,
+        pods: detail.pods.data,
+        events: detail.events.data,
+      }),
+    [detail.cluster, detail.nodes, detail.pods.data, detail.events.data],
+  )
+
   if (!id) {
     return (
       <main className={layout.page}>
@@ -147,15 +175,29 @@ export default function ClusterDetail() {
 
   return (
     <main className={layout.page}>
-      <Breadcrumbs>
-        <Breadcrumbs.Item as={Link} to="/">
-          Clusters
-        </Breadcrumbs.Item>
-        <Breadcrumbs.Item selected>
-          {detail.cluster?.name ??
-            (detail.loading ? 'Loading…' : detail.statusNotFound ? 'Cluster not found' : 'Cluster detail')}
-        </Breadcrumbs.Item>
-      </Breadcrumbs>
+      <div className={styles.topBar}>
+        <Breadcrumbs>
+          <Breadcrumbs.Item as={Link} to="/">
+            Clusters
+          </Breadcrumbs.Item>
+          <Breadcrumbs.Item selected>
+            {detail.cluster?.name ??
+              (detail.loading ? 'Loading…' : detail.statusNotFound ? 'Cluster not found' : 'Cluster detail')}
+          </Breadcrumbs.Item>
+        </Breadcrumbs>
+
+        {detail.cluster && (
+          <ShareIncidentMenu
+            cluster={detail.cluster}
+            nodes={detail.nodes}
+            pods={detail.pods.data}
+            events={detail.events.data}
+            findings={findings}
+            namespace={detail.namespace}
+            selectedPod={logsPod}
+          />
+        )}
+      </div>
 
       {detail.statusError && !detail.statusNotFound && (
         <Flash variant="danger" className={styles.flash}>
@@ -205,6 +247,15 @@ export default function ClusterDetail() {
           </div>
         )}
       </section>
+
+      {detail.cluster && findings.length > 0 && (
+        <DiagnosticsCallout
+          findings={findings}
+          pods={detail.pods.data}
+          onSelectTab={selectTab}
+          onOpenPodLogs={openLogs}
+        />
+      )}
 
       <section className={styles.resources}>
         <Heading as="h2" variant="small" className={styles.resourcesHeading}>

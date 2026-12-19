@@ -1,8 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Button, FormControl, Spinner, TextInput } from '@primer/react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Button, FormControl, Select, Spinner, TextInput } from '@primer/react'
 import {
   AlertIcon,
   BroadcastIcon,
+  CheckIcon,
+  CopyIcon,
+  DownloadIcon,
+  HistoryIcon,
   MoveToBottomIcon,
   SearchIcon,
   SyncIcon,
@@ -36,6 +40,16 @@ const STATUS_TONES: Record<PodLogStatus, string> = {
   unavailable: styles.toneDanger,
 }
 
+const TAIL_LINE_OPTIONS = [100, 200, 500, 1000] as const
+
+const SINCE_OPTIONS = [
+  { label: 'All', seconds: 0 },
+  { label: '5m', seconds: 300 },
+  { label: '15m', seconds: 900 },
+  { label: '1h', seconds: 3600 },
+  { label: '6h', seconds: 21600 },
+] as const
+
 interface LogsTabProps {
   clusterId: string
   pods: PodInfo[]
@@ -46,17 +60,34 @@ interface LogsTabProps {
 export function LogsTab({ clusterId, pods, selectedPod, onSelectPod }: LogsTabProps) {
   const [autoScroll, setAutoScroll] = useState(true)
   const [wrapLines, setWrapLines] = useState(true)
+  const [previous, setPrevious] = useState(false)
+  const [tailLines, setTailLines] = useState<number>(200)
+  const [sinceSeconds, setSinceSeconds] = useState<number>(0)
   const [filter, setFilter] = useState('')
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const [namespace, setNamespace] = useState(() => selectedPod?.namespace ?? '')
   const viewerRef = useRef<HTMLDivElement>(null)
+  const copyTimerRef = useRef<number | null>(null)
   const podSelectId = useId()
   const namespaceSelectId = useId()
+  const tailSelectId = useId()
+  const sinceSelectId = useId()
 
   const { lines, status: streamStatus, error, clear, retry } = usePodLogs({
     clusterId,
     namespace: selectedPod?.namespace ?? '',
     pod: selectedPod?.name ?? '',
+    follow: !previous,
+    previous,
+    tailLines,
+    sinceSeconds: sinceSeconds > 0 ? sinceSeconds : undefined,
   })
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     if (!autoScroll) return
@@ -106,6 +137,26 @@ export function LogsTab({ clusterId, pods, selectedPod, onSelectPod }: LogsTabPr
     if (pod && !namespace) setNamespace(pod.namespace)
     onSelectPod(pod)
   }
+
+  const handleTogglePrevious = () => {
+    clear()
+    setPrevious((current) => !current)
+  }
+
+  const handleTailLinesChange = (nextValue: string) => {
+    const parsed = Number(nextValue)
+    if (!Number.isFinite(parsed) || parsed <= 0) return
+    clear()
+    setTailLines(parsed)
+  }
+
+  const handleSinceChange = (nextValue: string) => {
+    const parsed = Number(nextValue)
+    if (!Number.isFinite(parsed) || parsed < 0) return
+    clear()
+    setSinceSeconds(parsed)
+  }
+
   const query = filter.trim().toLowerCase()
   const visibleLines = useMemo(
     () =>
@@ -114,6 +165,35 @@ export function LogsTab({ clusterId, pods, selectedPod, onSelectPod }: LogsTabPr
         .filter(({ line }) => !query || line.toLowerCase().includes(query)),
     [lines, query],
   )
+
+  const handleCopyLogs = useCallback(async () => {
+    if (visibleLines.length === 0) return
+    const text = visibleLines.map(({ line }) => line).join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopyState('copied')
+    } catch {
+      setCopyState('failed')
+    }
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
+    copyTimerRef.current = window.setTimeout(() => setCopyState('idle'), 2500)
+  }, [visibleLines])
+
+  const handleDownloadLogs = useCallback(() => {
+    if (visibleLines.length === 0 || !selectedPod) return
+    const text = visibleLines.map(({ line }) => line).join('\n') + '\n'
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
+    const objectUrl = URL.createObjectURL(blob)
+    const suffix = previous ? '-previous' : ''
+    const safeName = `${selectedPod.namespace}-${selectedPod.name}${suffix}`.replace(/[^a-zA-Z0-9._-]+/g, '-')
+    const link = document.createElement('a')
+    link.href = objectUrl
+    link.download = `${safeName}.log`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+  }, [visibleLines, selectedPod, previous])
 
   if (pods.length === 0 && !selectedPod) {
     return (
@@ -179,6 +259,50 @@ export function LogsTab({ clusterId, pods, selectedPod, onSelectPod }: LogsTabPr
             }
           />
         </FormControl>
+      </div>
+
+      <div className={styles.toolbar}>
+        <div className={styles.streamOptions} aria-label="Log stream parameters">
+          <Button
+            variant={previous ? 'primary' : 'default'}
+            aria-pressed={previous}
+            leadingVisual={HistoryIcon}
+            disabled={!selectedPod}
+            onClick={handleTogglePrevious}
+          >
+            Previous container
+          </Button>
+
+          <FormControl id={tailSelectId} disabled={!selectedPod}>
+            <FormControl.Label>Tail lines</FormControl.Label>
+            <Select
+              aria-label="Tail lines"
+              value={String(tailLines)}
+              onChange={(event) => handleTailLinesChange(event.target.value)}
+            >
+              {TAIL_LINE_OPTIONS.map((count) => (
+                <Select.Option key={count} value={String(count)}>
+                  {count} lines
+                </Select.Option>
+              ))}
+            </Select>
+          </FormControl>
+
+          <FormControl id={sinceSelectId} disabled={!selectedPod}>
+            <FormControl.Label>Since</FormControl.Label>
+            <Select
+              aria-label="Since"
+              value={String(sinceSeconds)}
+              onChange={(event) => handleSinceChange(event.target.value)}
+            >
+              {SINCE_OPTIONS.map((option) => (
+                <Select.Option key={option.seconds} value={String(option.seconds)}>
+                  {option.label}
+                </Select.Option>
+              ))}
+            </Select>
+          </FormControl>
+        </div>
 
         <div className={styles.actions} aria-label="Log viewer controls">
           <Button aria-pressed={wrapLines} onClick={() => setWrapLines((current) => !current)}>
@@ -190,6 +314,20 @@ export function LogsTab({ clusterId, pods, selectedPod, onSelectPod }: LogsTabPr
             onClick={() => setAutoScroll((current) => !current)}
           >
             Follow
+          </Button>
+          <Button
+            leadingVisual={copyState === 'copied' ? CheckIcon : copyState === 'failed' ? AlertIcon : CopyIcon}
+            disabled={visibleLines.length === 0}
+            onClick={() => void handleCopyLogs()}
+          >
+            {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : 'Copy logs'}
+          </Button>
+          <Button
+            leadingVisual={DownloadIcon}
+            disabled={visibleLines.length === 0 || !selectedPod}
+            onClick={handleDownloadLogs}
+          >
+            Download logs
           </Button>
           <Button leadingVisual={TrashIcon} disabled={lines.length === 0} onClick={clear}>
             Clear
@@ -209,6 +347,7 @@ export function LogsTab({ clusterId, pods, selectedPod, onSelectPod }: LogsTabPr
             <TerminalIcon size={12} />
           )}
           <span>{STREAM_LABELS[streamStatus]}</span>
+          {previous && <span className={resource.muted}>· previous container</span>}
           {error && <span className={resource.muted}>— {error}</span>}
           {unavailable && (
             <Button size="small" leadingVisual={SyncIcon} onClick={retry}>
@@ -250,7 +389,9 @@ export function LogsTab({ clusterId, pods, selectedPod, onSelectPod }: LogsTabPr
               description={
                 error ||
                 (streamStatus === 'ended'
-                  ? 'The pod produced no output for this stream.'
+                  ? previous
+                    ? 'No previous container output was returned for this pod.'
+                    : 'The pod produced no output for this stream.'
                   : 'The stream is connected; new output will appear here as the pod writes it.')
               }
               action={
