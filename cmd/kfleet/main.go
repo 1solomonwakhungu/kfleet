@@ -136,6 +136,8 @@ func (a app) run(ctx context.Context, args []string) error {
 		return a.openUI(args[1:])
 	case "mcp":
 		return a.mcp(args[1:])
+	case "mcp-config":
+		return a.mcpConfig(args[1:])
 	case "version", "--version", "-v":
 		fmt.Fprintf(a.stdout, "kfleet %s\n", version.String())
 		return nil
@@ -156,6 +158,7 @@ Usage:
   kfleet open
   kfleet cleanup [--clusters 3]
   kfleet mcp
+  kfleet mcp-config [--client claude-desktop|claude-code|cursor|codex] [--demo] [--hub-url URL] [--tenant ID] [--format json|command|toml]
   kfleet version`)
 }
 
@@ -183,7 +186,8 @@ Usage:
 Environment:
   KFLEET_HUB_URL       Hub base URL (required, e.g. http://localhost:8080 or https://kfleet.sullylab.de)
   KFLEET_HUB_USERNAME  Hub username (optional when targeting a demo-mode hub)
-  KFLEET_HUB_PASSWORD  Hub password (optional when targeting a demo-mode hub)`)
+  KFLEET_HUB_PASSWORD  Hub password (optional when targeting a demo-mode hub)
+  KFLEET_TENANT_ID     Optional tenant ID for tenant-scoped queries`)
 }
 
 func (a app) quickstart(ctx context.Context, args []string) error {
@@ -347,7 +351,7 @@ func (a app) quickstart(ctx context.Context, args []string) error {
 	}
 	keepPortForward = true
 
-	fmt.Fprintf(a.stdout, "\nkfleet is ready at http://localhost:%d\nUsername: %s\nPassword: %s\nCleanup: kfleet cleanup\n", *port, *username, password)
+	fmt.Fprintf(a.stdout, "\nkfleet is ready at http://localhost:%d\nUsername: %s\nPassword: %s\nCleanup: kfleet cleanup\n%s\n", *port, *username, password, trustNextStepHint)
 	return nil
 }
 
@@ -467,6 +471,7 @@ func (a app) status(ctx context.Context, args []string) error {
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			fmt.Fprintln(a.stdout, "No kfleet quickstart is recorded. Run 'kfleet quickstart'.")
+			fmt.Fprintln(a.stdout, demoTrustNextStepHint)
 			return nil
 		}
 		return err
@@ -486,7 +491,7 @@ func (a app) status(ctx context.Context, args []string) error {
 		fmt.Fprintf(a.stdout, "kfleet returned HTTP %d at http://localhost:%d\n", response.StatusCode, current.Port)
 		return nil
 	}
-	fmt.Fprintf(a.stdout, "kfleet is ready at http://localhost:%d with %d clusters.\n", current.Port, current.Clusters)
+	fmt.Fprintf(a.stdout, "kfleet is ready at http://localhost:%d with %d clusters.\n%s\n", current.Port, current.Clusters, trustNextStepHint)
 	return nil
 }
 
