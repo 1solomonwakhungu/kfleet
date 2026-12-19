@@ -79,7 +79,7 @@ It cannot read `Secrets` or `ConfigMaps`, and it has no write verbs. If the hub 
 
 ### 3. Built-in read-only MCP without kubeconfig sprawl
 
-Most Kubernetes MCP servers require mounting multi-context kubeconfigs onto a developer's laptop or granting an in-cluster LLM direct API-server credentials. kfleet ships a read-only MCP server directly inside both the `kfleet` CLI (`kfleet mcp`) and the hub binary (`hub mcp`). It exposes **9 read-only tools**, authenticates to the hub as a normal `read_only` user (or anonymously against a demo-mode hub), and works across every connected cluster — even private or edge clusters behind NAT — with any MCP client (Claude Desktop, Claude Code, Cursor, etc.).
+Most Kubernetes MCP servers require mounting multi-context kubeconfigs onto a developer's laptop or granting an in-cluster LLM direct API-server credentials. kfleet ships a read-only MCP server directly inside both the `kfleet` CLI (`kfleet mcp`) and the hub binary (`hub mcp`). It exposes **13 read-only tools** (with read-only tool annotations), **3 guided prompts**, and **2 resources**, includes deep UI links in responses, supports tenant scoping via `KFLEET_TENANT_ID`, authenticates as a normal `read_only` user (or anonymously against a demo-mode hub), and works across every connected cluster — even private or edge clusters behind NAT — with Claude Code, Claude Desktop, Cursor, or Codex CLI (`kfleet mcp-config`).
 
 ### 4. It remembers when a cluster goes dark
 
@@ -94,7 +94,7 @@ Live-pull tools like Lens, Headlamp, and `k9s` show nothing when a cluster API s
 | Central/laptop kubeconfigs | **None** | Central proxy | Per-user kubeconfig | Per-user kubeconfig | Agents pull work | Required on client/host |
 | Can mutate clusters | **No** | Yes | Yes | Yes | Yes | Depends on RBAC |
 | Offline cluster history | Last snapshot + 90d timeline | Last status | None | None | Last status | None |
-| AI / MCP interface | Read-only MCP built in (9 tools) | Liz + MCP (Prime) | Prism + MCP (proprietary) | AI Assistant plugin | Community MCP servers | MCP only (no UI/alerts/drift) |
+| AI / MCP interface | Read-only MCP built in (13 tools, 3 prompts, 2 resources) | Liz + MCP (Prime) | Prism + MCP (proprietary) | AI Assistant plugin | Community MCP servers | MCP only (no UI/alerts/drift) |
 | License | Apache 2.0 | Apache 2.0 | Proprietary / free tier | Apache 2.0 | Apache 2.0 | Varies |
 
 *Competitor details checked November 2026. If a cell is out of date, please open an issue.*
@@ -119,9 +119,17 @@ Live-pull tools like Lens, Headlamp, and `k9s` show nothing when a cluster API s
 
 ## Try it in 30 seconds
 
-### Option 1: Hosted live demo (0 seconds)
+### Option 1: Hosted browser demo (0 seconds, zero install)
 
 Open **[https://kfleet.sullylab.de](https://kfleet.sullylab.de)** — no login, synthetic data, all mutations blocked with HTTP 405.
+
+**10-second demo MCP tryout** (requires only the `kfleet` CLI — zero cluster or agent install):
+
+```bash
+kfleet mcp-config --client claude-code --demo
+```
+
+(Also supports `--client claude-desktop`, `--client cursor`, and `--client codex`.)
 
 <!-- x-release-please-start-version -->
 
@@ -138,7 +146,7 @@ docker run --rm -p 8080:8080 \
 Open <http://localhost:8080>.
 
 <details>
-<summary>Or run demo mode from source (requires Go 1.26+ and Node.js 22)</summary>
+<summary>Or run demo mode from source (requires Go 1.26+ and Node.js 22+)</summary>
 
 ```bash
 git clone https://github.com/1solomonwakhungu/kfleet.git
@@ -161,11 +169,12 @@ kfleet quickstart
 This creates three `kind` clusters (`kfleet-1..3`), installs the released hub and agents via OCI Helm charts, starts a port-forward, and prints your local URL and generated admin credentials.
 
 ```bash
-kfleet quickstart --clusters 2 --port 9090   # customize cluster count or port
-kfleet status                                # check hub readiness
-kfleet open                                  # open the UI in your browser
-kfleet mcp                                   # run the read-only stdio MCP server
-kfleet cleanup                               # tear down all clusters and port-forward
+kfleet quickstart --clusters 2 --port 9090     # customize cluster count or port
+kfleet status                                  # check hub readiness
+kfleet open                                    # open the UI in your browser
+kfleet mcp-config --client claude-code         # print MCP setup for Claude, Cursor, or Codex
+kfleet mcp                                     # run the read-only stdio MCP server
+kfleet cleanup                                 # tear down all clusters and port-forward
 ```
 
 From a source checkout, `./hack/quickstart.sh` builds images from your working tree and runs the same local stack.
@@ -221,9 +230,21 @@ Sign in to the hub UI as the bootstrap admin and approve the pending agent on th
 
 Both the `kfleet` CLI (`kfleet mcp`, included with the Homebrew cask) and the `hub` binary (`hub mcp`, from [GitHub Releases](https://github.com/1solomonwakhungu/kfleet/releases) or Docker `ghcr.io/1solomonwakhungu/kfleet/hub:v0.5.0 mcp`) run the read-only stdio MCP server against a kfleet hub's REST API.
 
-### Try MCP against the live demo (no credentials)
+### Try MCP against the live demo (10 seconds, no credentials)
 
-Point your MCP client at the hosted read-only demo (`https://kfleet.sullylab.de`) with no username or password required:
+Generate a zero-credential MCP configuration or CLI command against the hosted read-only demo (`https://kfleet.sullylab.de`) before deploying any cluster agent:
+
+```bash
+kfleet mcp-config --client claude-code --demo        # prints 'claude mcp add' command
+kfleet mcp-config --client codex --demo              # prints 'codex mcp add' command
+kfleet mcp-config --client codex --demo --format toml # prints ~/.codex/config.toml snippet
+kfleet mcp-config --client cursor --demo             # prints Cursor mcpServers JSON
+kfleet mcp-config --client claude-desktop --demo     # prints Claude Desktop mcpServers JSON
+```
+
+Pass `--hub-url https://kfleet.example.com` for your own hub (when omitted, `kfleet mcp-config` automatically picks up a running `kfleet quickstart` hub or defaults to `http://127.0.0.1:8080`), `--tenant <id>` to export `KFLEET_TENANT_ID`, and `--format json|command|toml` to override the output format (`codex` supports `command` and `toml`).
+
+Or configure your MCP client manually:
 
 **Claude Desktop / Cursor (`mcpServers` JSON):**
 
@@ -246,6 +267,14 @@ Point your MCP client at the hosted read-only demo (`https://kfleet.sullylab.de`
 ```bash
 claude mcp add kfleet-demo \
   -e KFLEET_HUB_URL=https://kfleet.sullylab.de \
+  -- kfleet mcp
+```
+
+**Codex CLI:**
+
+```bash
+codex mcp add kfleet-demo \
+  --env KFLEET_HUB_URL=https://kfleet.sullylab.de \
   -- kfleet mcp
 ```
 
@@ -341,25 +370,41 @@ claude mcp add kfleet \
 
 </details>
 
-### Exposed MCP tools (all read-only)
+### Exposed MCP tools (13 read-only tools)
+
+Every tool carries read-only MCP tool annotations (`readOnlyHint`, non-destructive/idempotent hints), includes deep UI links back to the hub for visual follow-up, and honors `KFLEET_TENANT_ID` for tenant-scoped queries.
 
 | Tool | What it returns |
 | --- | --- |
-| `list_clusters` | Every cluster with health, Kubernetes version, node count, and pod count |
+| `list_clusters` | Every cluster with health, Kubernetes version, node count, pod count, and deep UI link |
 | `get_cluster_status` | Latest full status snapshot and node details for one cluster |
 | `list_namespaces` | Namespaces in a cluster's latest snapshot |
 | `get_pods` | Pods in a cluster, optionally filtered by namespace |
+| `get_deployments` | Deployments and rollout readiness in a cluster, optionally filtered by namespace |
+| `get_services` | Services (type, ClusterIP, external IPs, and ports) in a cluster, optionally filtered by namespace |
 | `get_events` | Kubernetes events from the latest snapshot (filterable by namespace and `Normal`/`Warning`) |
 | `get_recent_events` | Durable operational timeline (registrations, disconnects, reconnects, version changes, policy findings) |
 | `find_crashloop_pods` | Pods in `CrashLoopBackOff` or with `>= 5` container restarts across one cluster or the whole fleet |
 | `get_pod_logs` | Recent log lines for a pod container, including `previous: true` for crashlooping containers (default 100 lines, max 1000, capped at 256 KiB) |
-| `diagnose_cluster` | Composite report combining cluster status, crashlooping pods, and Warning events |
+| `get_policy_results` | Cross-cluster policy and configuration drift results across the fleet or a single cluster |
+| `get_alerts` | Active and historical fleet health alerts (`degraded`, `unreachable`) and acknowledgement status |
+| `diagnose_cluster` | Composite report combining cluster status, crashlooping pods, Warning events, policy findings, and deep UI links |
+
+### Guided MCP prompts and resources
+
+- **Prompts (3):**
+  - `triage_fleet` — Fleet-wide triage prioritizing degraded clusters, crashlooping pods, open alerts, and failing policies.
+  - `investigate_cluster` — Deep-dive investigation of a specific cluster's workloads, events, logs, and drift findings.
+  - `share_incident_brief` — Generates a shareable Markdown incident brief with deep UI links ready for Slack, tickets, or postmortems.
+- **Resources (2):**
+  - `kfleet://fleet/summary` — Live fleet health and cluster overview snapshot.
+  - `kfleet://policies` — Catalog of built-in cross-cluster policy and drift definitions (use `get_policy_results` for live findings).
 
 **Prompts to try:**
 - *"List my clusters and summarize anything that is not healthy."*
 - *"Find crashlooping pods across the fleet and show me the previous container logs from the worst one."*
 - *"Diagnose the production cluster and explain its recent Warning events."*
-- *"Show recent disconnects, reconnects, and policy findings across the fleet."*
+- *"Show recent disconnects, reconnects, alerts, and policy findings across the fleet."*
 
 A standalone MCP binary entrypoint also lives at `./cmd/mcp`.
 
@@ -367,19 +412,21 @@ A standalone MCP binary entrypoint also lives at `./cmd/mcp`.
 
 | Feature | What it does | Details |
 | --- | --- | --- |
-| Fleet dashboard | Cluster health, Kubernetes version, node & pod counts, name/label search, and live WebSocket updates | |
-| Cluster detail | Pods, deployments, services, events, node capacity, and labels with deep links to tabs, namespaces, and pods | |
-| Pod logs | Live log streaming through the reverse agent channel with follow, tail, `previous`, and search | [pod-logs.md](docs/pod-logs.md) |
+| Fleet dashboard & triage | Fleet Triage **Needs Attention** summary, zero-cluster quickstart onboarding, cluster health, Kubernetes version, node & pod counts, name/label search, and live WebSocket updates | [sharing-and-onboarding.md](docs/sharing-and-onboarding.md) |
+| Cluster detail & diagnostics | Pods, deployments, services, events, node capacity, labels, plain-English diagnostic explanations, and deep links to tabs, namespaces, and pods | |
+| Shareable incident artifacts | 1-click Markdown incident brief, self-contained read-only HTML snapshot export, and 1-click MCP prompt sharing | [sharing-and-onboarding.md](docs/sharing-and-onboarding.md) |
+| Pod logs | Live log streaming through the reverse agent channel with follow, `tailLines`, `sinceSeconds`, `previous`, and search | [pod-logs.md](docs/pod-logs.md) |
+| Read-only MCP server | 13 read-only annotated tools, 3 guided prompts, 2 resources, deep UI links, and `kfleet mcp-config` setup for Claude Code, Claude Desktop, Cursor, and Codex | [MCP setup](#use-it-from-an-ai-client-mcp) |
 | Operational timeline | Append-only history of registrations, approvals, health changes, disconnects, reconnects, version changes, and policy findings (90-day retention, survives cluster deletion) | [api.md](docs/api.md#timeline-and-policy-findings) |
 | Policy & drift | 7 built-in read-only checks (`kubernetes-version-consistency`, `required-cluster-labels`, `namespace-consistency`, `workload-configuration-consistency`, `workload-availability`, `pod-security-baseline`, `namespace-pod-security`) reporting `pass`, `fail`, `unknown`, or `stale` | [policy-drift.md](docs/policy-drift.md) |
 | Health alerts | Alerts on `degraded` / `unreachable` transitions with acknowledgement and HMAC-SHA256-signed webhooks with durable retries | [alerts.md](docs/alerts.md) |
-| Users & audit | `admin`, `operator`, and `read_only` roles with an append-only audit log of security-relevant actions | [authentication.md](docs/authentication.md) |
-| Multi-tenancy | Agent and API traffic scoped by `X-Kfleet-Tenant-ID` / `KFLEET_TENANT_ID` | [policy-drift.md](docs/policy-drift.md#tenant-isolation) |
+| Users & audit | `admin`, `operator`, and `read_only` roles (unlimited read-only viewers) with an append-only audit log of security-relevant actions | [authentication.md](docs/authentication.md) |
+| Multi-tenancy | Agent, REST API, and MCP traffic scoped by `X-Kfleet-Tenant-ID` / `KFLEET_TENANT_ID` | [policy-drift.md](docs/policy-drift.md#tenant-isolation) |
 | Metrics & REST API | Prometheus `/metrics` (non-sensitive aggregate gauges) and full JSON REST API | [operations.md](docs/operations.md), [api.md](docs/api.md) |
 
 ## Development
 
-Prerequisites: Go 1.26+, Node.js 22, Docker, `golangci-lint` (for `make lint`), and `kubectl` / Helm 3 / `kind` for end-to-end work.
+Prerequisites: Go 1.26+, Node.js 22+, Docker, `golangci-lint` (for `make lint`), and `kubectl` / Helm 3 / `kind` for end-to-end work.
 
 ```bash
 make build       # Build embedded React UI + bin/kfleet, bin/hub, bin/agent
@@ -416,8 +463,9 @@ go run ./cmd/kfleet mcp
 | `cmd/hub`, `cmd/agent`, `cmd/kfleet`, `cmd/mcp`, `cmd/webhook-receiver` | Entrypoints for hub, agent, quickstart & MCP CLI, standalone MCP server, and local alert webhook receiver |
 | `internal/server`, `internal/store` | Hub HTTP handlers, SSE log relay, WebSocket hub, and SQLite store |
 | `internal/agent` | Collector, registrar, heartbeat/snapshot reporter, and reverse log-channel client |
-| `internal/policy`, `internal/alerts`, `internal/mcp` | 7 drift checks, durable alert delivery, and 9 MCP tools |
+| `internal/policy`, `internal/alerts`, `internal/mcp` | 7 drift checks, durable alert delivery, and 13 read-only MCP tools (plus 3 prompts and 2 resources) |
 | `web/` | React UI built with `@primer/react` and `@primer/primitives` (embedded into the hub binary) |
+| `landing-page/` | Static marketing site (Vite + React + Tailwind) |
 | `charts/` | Helm charts for `kfleet-hub` and `kfleet-agent` |
 
 To re-record `docs/assets/demo.gif`, see the header comments in [`hack/record-demo.mjs`](hack/record-demo.mjs).
@@ -432,6 +480,7 @@ To re-record `docs/assets/demo.gif`, see the header comments in [`hack/record-de
 - [Pod log streaming](docs/pod-logs.md)
 - [Policy and configuration drift](docs/policy-drift.md)
 - [Public read-only demo](docs/public-demo.md)
+- [Onboarding and sharing](docs/sharing-and-onboarding.md)
 
 ## Contributing
 
