@@ -8,6 +8,7 @@ import { notifyAuthenticationRequired } from './authApi';
 const BASE = '/api/v1';
 
 export interface RuntimeInfo {
+  version?: string;
   demoMode: boolean;
   readOnly: boolean;
   syntheticData: boolean;

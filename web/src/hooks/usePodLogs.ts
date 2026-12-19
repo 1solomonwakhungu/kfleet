@@ -6,6 +6,9 @@ interface UsePodLogsOptions {
   pod: string;
   container?: string;
   follow?: boolean;
+  previous?: boolean;
+  tailLines?: number;
+  sinceSeconds?: number;
 }
 
 export type PodLogStatus =
@@ -32,10 +35,16 @@ function buildLogUrl(
   pod: string,
   container: string | undefined,
   follow: boolean,
+  previous?: boolean,
+  tailLines?: number,
+  sinceSeconds?: number,
 ): string {
   const params = new URLSearchParams();
   if (container) params.set('container', container);
   params.set('follow', String(follow));
+  if (previous) params.set('previous', 'true');
+  if (tailLines !== undefined && tailLines > 0) params.set('tailLines', String(tailLines));
+  if (sinceSeconds !== undefined && sinceSeconds > 0) params.set('sinceSeconds', String(sinceSeconds));
   return `/api/v1/clusters/${encodeURIComponent(clusterId)}/pods/${encodeURIComponent(
     namespace,
   )}/${encodeURIComponent(pod)}/logs?${params.toString()}`;
@@ -52,6 +61,9 @@ export function usePodLogs({
   pod,
   container,
   follow = true,
+  previous = false,
+  tailLines,
+  sinceSeconds,
 }: UsePodLogsOptions): UsePodLogsResult {
   const [lines, setLines] = useState<string[]>([]);
   const [status, setStatus] = useState<PodLogStatus>('idle');
@@ -72,7 +84,7 @@ export function usePodLogs({
       return;
     }
 
-    const url = buildLogUrl(clusterId, namespace, pod, container, follow);
+    const url = buildLogUrl(clusterId, namespace, pod, container, follow, previous, tailLines, sinceSeconds);
     let cancelled = false;
     const source = new EventSource(url);
     const abort = new AbortController();
@@ -92,10 +104,13 @@ export function usePodLogs({
     // for a permanent failure is fetched separately and reported verbatim.
     const explainFailure = async () => {
       try {
-        const response = await fetch(buildLogUrl(clusterId, namespace, pod, container, false), {
-          signal: abort.signal,
-          headers: { Accept: 'application/json' },
-        });
+        const response = await fetch(
+          buildLogUrl(clusterId, namespace, pod, container, false, previous, tailLines, sinceSeconds),
+          {
+            signal: abort.signal,
+            headers: { Accept: 'application/json' },
+          },
+        );
         if (response.ok) {
           fail(UNAVAILABLE_FALLBACK);
           return;
@@ -156,7 +171,7 @@ export function usePodLogs({
       source.close();
       setStatus('idle');
     };
-  }, [clusterId, namespace, pod, container, follow, attempt]);
+  }, [clusterId, namespace, pod, container, follow, previous, tailLines, sinceSeconds, attempt]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 

@@ -83,6 +83,31 @@ describe('usePodLogs', () => {
     );
   });
 
+  it('forwards previous, tailLines, and sinceSeconds params to the SSE stream and failure lookup', async () => {
+    const eventSource = installFakeEventSource();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: 'previous terminated container not found' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result } = renderHook(() =>
+      usePodLogs({ ...options, follow: false, previous: true, tailLines: 500, sinceSeconds: 900 }),
+    );
+
+    expect(eventSource.instances[0].url).toBe(
+      '/api/v1/clusters/cluster-1/pods/apps/api/logs?follow=false&previous=true&tailLines=500&sinceSeconds=900',
+    );
+
+    act(() => eventSource.instances[0].emitTerminalError());
+    await waitFor(() => expect(result.current.status).toBe('unavailable'));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/clusters/cluster-1/pods/apps/api/logs?follow=false&previous=true&tailLines=500&sinceSeconds=900',
+      expect.objectContaining({ headers: { Accept: 'application/json' } }),
+    );
+    expect(result.current.error).toBe('previous terminated container not found');
+  });
+
   it('collects streamed lines and ends cleanly on the end event', async () => {
     const eventSource = installFakeEventSource();
     const { result } = renderHook(() => usePodLogs(options));
