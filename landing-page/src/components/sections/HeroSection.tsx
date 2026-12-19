@@ -1,20 +1,30 @@
-import { ArrowUpRight, Check, ChevronRight, Copy, Star } from 'lucide-react'
+import {
+  ArrowUpRight,
+  ChevronRight,
+  EyeOff,
+  Lock,
+  ShieldCheck,
+  Star,
+  Terminal,
+  Users,
+} from 'lucide-react'
+import { McpQuickConnect } from '@/components/mcp-quick-connect'
 import { TonalLinkButton } from '@/components/tonal/button'
 import { ChevronLink } from '@/components/tonal/chevron-link'
 import { TonalChip } from '@/components/tonal/chip'
 import { SurfaceTile } from '@/components/tonal/surface-tile'
 import { siteCopy } from '@/content/siteCopy'
-import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { capture } from '@/lib/posthog'
 
 // Intrinsic size of public/demo.gif, so the frame reserves its space before the GIF loads.
 const DEMO_GIF_WIDTH = 900
 const DEMO_GIF_HEIGHT = 563
 
+const TRUST_ICONS = [ShieldCheck, Lock, EyeOff, Users] as const
+
 export function HeroSection() {
   const { hero, links } = siteCopy
-  const { announcement, quickCommand, demoFrame } = hero
-  const { copied, copy } = useCopyToClipboard('hero_quick_command_copied')
+  const { announcement, demoFrame, trustStrip } = hero
 
   return (
     <section aria-labelledby="hero-heading" className="page-container pt-10 sm:pt-16">
@@ -48,7 +58,7 @@ export function HeroSection() {
           {hero.subheadline}
         </p>
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <TonalLinkButton link={hero.primaryCta} event="live_demo_cta_clicked" size="lg">
             {hero.primaryCta.label}
             <ArrowUpRight aria-hidden="true" />
@@ -56,54 +66,62 @@ export function HeroSection() {
 
           <TonalLinkButton
             link={hero.secondaryCta}
+            event="quickstart_cta_clicked"
+            variant="tonal"
+            size="lg"
+          >
+            <Terminal aria-hidden="true" />
+            {hero.secondaryCta.label}
+          </TonalLinkButton>
+
+          <TonalLinkButton
+            link={hero.tertiaryCta}
             event="hero_github_cta_clicked"
             variant="outline"
             size="lg"
           >
             <Star aria-hidden="true" />
-            {hero.secondaryCta.label}
-          </TonalLinkButton>
-
-          <ChevronLink
-            href={hero.tertiaryCta.href}
-            event="quickstart_cta_clicked"
-            className="px-2 py-2"
-          >
             {hero.tertiaryCta.label}
-          </ChevronLink>
+          </TonalLinkButton>
         </div>
 
-        <div className="mt-7 flex w-full max-w-3xl flex-col items-center">
-          <button
-            type="button"
-            onClick={() => void copy(quickCommand.command)}
-            aria-label={`Copy ${quickCommand.label}`}
-            className="group inline-flex max-w-full cursor-pointer items-center gap-3 rounded-full border border-[var(--t-border-subtle)] bg-[var(--t-surface)] px-5 py-2.5 text-left font-mono text-[12.5px] text-[var(--t-ink-secondary)] transition-colors duration-200 hover:bg-[var(--t-surface-muted)] sm:text-[13px]"
-          >
-            <span aria-hidden="true" className="text-[var(--t-ink-muted)] select-none">
-              $
-            </span>
-            <code className="scrollbar-none min-w-0 flex-1 overflow-x-auto whitespace-nowrap">
-              {quickCommand.command}
-            </code>
-            {copied ? (
-              <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--t-chip-mint-fg)]" />
-            ) : (
-              <Copy
-                aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-[var(--t-ink-muted)] transition-colors group-hover:text-[var(--t-ink)]"
-              />
-            )}
-          </button>
-          <span role="status" className="sr-only">
-            {copied ? `Copied ${quickCommand.label}` : ''}
-          </span>
-          <p className="mt-2 text-[12.5px] text-[var(--t-ink-muted)]">{quickCommand.label}</p>
-        </div>
+        <p className="mt-3 text-[12.5px] font-medium text-[var(--t-ink-muted)]">{hero.ctaHint}</p>
+
+        <McpQuickConnect variant="hero" className="mt-7" />
       </div>
 
+      <ul
+        aria-label="Security and access guarantees"
+        className="mt-8 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        {trustStrip.map((item, index) => {
+          const Icon = TRUST_ICONS[index] ?? ShieldCheck
+          return (
+            <li
+              key={item.label}
+              className="flex items-start gap-3 rounded-[18px] border border-[var(--t-border-subtle)] bg-[var(--t-surface)] px-4 py-3.5 text-left"
+            >
+              <span
+                aria-hidden="true"
+                className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--t-surface-mint)] text-[var(--t-chip-mint-fg)]"
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[13px] leading-snug font-medium text-[var(--t-ink)]">
+                  {item.label}
+                </p>
+                <p className="mt-0.5 text-[12px] leading-snug text-[var(--t-ink-muted)]">
+                  {item.detail}
+                </p>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+
       {/* Tonal Browser Stage */}
-      <figure className="mt-12 sm:mt-16">
+      <figure className="mt-10 sm:mt-14">
         <SurfaceTile
           tone="cool"
           padding="md"
