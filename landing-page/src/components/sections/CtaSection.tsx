@@ -1,4 +1,4 @@
-import { ArrowUpRight, Star } from 'lucide-react'
+import { ArrowUpRight, Star, Terminal } from 'lucide-react'
 import { Section } from '@/components/section'
 import { TonalLinkButton } from '@/components/tonal/button'
 import { SurfaceTile } from '@/components/tonal/surface-tile'
@@ -20,25 +20,37 @@ export function CtaSection() {
         >
           {cta.headline}
         </h2>
-        <p className="t-body mt-4 max-w-xl text-[16px] text-pretty sm:text-[17.5px]">
+        <p className="t-body mt-4 max-w-2xl text-[16px] text-pretty sm:text-[17.5px]">
           {cta.description}
         </p>
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <TonalLinkButton link={cta.primaryCta} event="cta_live_demo_clicked" size="lg">
             {cta.primaryCta.label}
             <ArrowUpRight aria-hidden="true" />
           </TonalLinkButton>
           <TonalLinkButton
             link={cta.secondaryCta}
+            event="cta_quickstart_clicked"
+            variant="dark"
+            size="lg"
+          >
+            <Terminal aria-hidden="true" />
+            {cta.secondaryCta.label}
+          </TonalLinkButton>
+          <TonalLinkButton
+            link={cta.tertiaryCta}
             event="cta_github_clicked"
             variant="outline"
             size="lg"
-            className="bg-[var(--t-elevated)]/70 hover:bg-[var(--t-elevated)]"
+            className="bg-[var(--t-elevated)]/75 hover:bg-[var(--t-elevated)]"
           >
             <Star aria-hidden="true" />
-            {cta.secondaryCta.label}
+            {cta.tertiaryCta.label}
           </TonalLinkButton>
         </div>
+        <p className="mt-6 text-[13px] font-medium text-pretty text-[var(--t-ink-muted)]">
+          {cta.trustFootnote}
+        </p>
       </SurfaceTile>
     </Section>
   )

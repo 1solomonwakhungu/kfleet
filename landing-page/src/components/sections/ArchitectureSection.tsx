@@ -90,7 +90,7 @@ const WIDE_LAYOUT: DiagramLayout = {
       lines: [
         { kind: 'title', text: 'AI clients' },
         { kind: 'copy', text: 'kfleet mcp (stdio)' },
-        { kind: 'meta', text: '9 read-only tools · read_only user' },
+        { kind: 'meta', text: '13 read-only tools · read_only user' },
       ],
     },
     { x: 342, y: 96, width: 276, height: 208, tone: 'hub', lines: HUB_LINES },
@@ -144,7 +144,7 @@ const TALL_LAYOUT: DiagramLayout = {
       lines: [
         { kind: 'title', text: 'AI clients' },
         { kind: 'copy', text: 'kfleet mcp (stdio)' },
-        { kind: 'meta', text: '9 read-only tools' },
+        { kind: 'meta', text: '13 read-only tools' },
       ],
     },
     { x: 32, y: 130, width: 280, height: 190, tone: 'hub', lines: HUB_LINES },
