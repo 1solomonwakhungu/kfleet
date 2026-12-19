@@ -322,3 +322,157 @@ func TestGetRuntimeInfoReportsHTTPError(t *testing.T) {
 		t.Fatalf("GetRuntimeInfo() error = %v, want hub starting error", err)
 	}
 }
+
+func TestClientHubBaseURL(t *testing.T) {
+	var nilClient *Client
+	if got := nilClient.HubBaseURL(); got != "" {
+		t.Fatalf("nilClient.HubBaseURL() = %q, want empty", got)
+	}
+	client, err := New("https://kfleet.example.com///", "")
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if got := client.HubBaseURL(); got != "https://kfleet.example.com" {
+		t.Fatalf("HubBaseURL() = %q, want https://kfleet.example.com", got)
+	}
+}
+
+func TestClientTenantHeaderPropagation(t *testing.T) {
+	var seenHeaders []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenHeaders = append(seenHeaders, r.Header.Get(tenantHeader))
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(api.ListClustersResponse{Clusters: []types.Cluster{{ID: "c1"}}})
+	}))
+	defer server.Close()
+
+	t.Setenv(tenantEnvVar, "  team-payments  ")
+	client, err := New(server.URL, "")
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if got := client.TenantID(); got != "team-payments" {
+		t.Fatalf("TenantID() = %q, want team-payments", got)
+	}
+	if _, err := client.ListClusters(context.Background()); err != nil {
+		t.Fatalf("ListClusters() error = %v", err)
+	}
+
+	client.SetTenantID("team-core")
+	if _, err := client.ListClusters(context.Background()); err != nil {
+		t.Fatalf("ListClusters() error = %v", err)
+	}
+
+	client.SetTenantID("")
+	if _, err := client.ListClusters(context.Background()); err != nil {
+		t.Fatalf("ListClusters() error = %v", err)
+	}
+
+	want := []string{"team-payments", "team-core", ""}
+	if len(seenHeaders) != len(want) {
+		t.Fatalf("seen headers = %#v, want %#v", seenHeaders, want)
+	}
+	for i := range want {
+		if seenHeaders[i] != want[i] {
+			t.Errorf("request %d %s = %q, want %q", i, tenantHeader, seenHeaders[i], want[i])
+		}
+	}
+}
+
+func TestClientReadOnlyResourceEndpoints(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("method = %s, want GET", r.Method)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/clusters/cluster-1/deployments":
+			if got := r.URL.Query().Get("namespace"); got != "payments" {
+				t.Errorf("deployments namespace = %q, want payments", got)
+			}
+			_ = json.NewEncoder(w).Encode([]types.Deployment{{Name: "ledger-api", Namespace: "payments", DesiredReplicas: 2, AvailableReplicas: 1}})
+		case "/api/v1/clusters/cluster-1/services":
+			if got := r.URL.Query().Get("namespace"); got != "payments" {
+				t.Errorf("services namespace = %q, want payments", got)
+			}
+			_ = json.NewEncoder(w).Encode([]types.Service{{Name: "ledger-svc", Namespace: "payments", Type: "ClusterIP"}})
+		case "/api/v1/policies":
+			_ = json.NewEncoder(w).Encode(api.PolicyListResponse{
+				Policies: []types.Policy{{ID: "k8s-version-skew", Name: "Kubernetes version skew", Severity: types.SeverityHigh}},
+			})
+		case "/api/v1/policies/results":
+			if got := r.URL.Query().Get("status"); got != "fail" {
+				t.Errorf("fleet policy status = %q, want fail", got)
+			}
+			if got := r.URL.Query().Get("severity"); got != "critical" {
+				t.Errorf("fleet policy severity = %q, want critical", got)
+			}
+			if got := r.URL.Query().Get("policyId"); got != "no-privileged" {
+				t.Errorf("fleet policy policyId = %q, want no-privileged", got)
+			}
+			_ = json.NewEncoder(w).Encode(api.PolicyResultsResponse{
+				Results: []types.PolicyResult{{PolicyID: "no-privileged", Status: types.PolicyFail, Severity: types.SeverityCritical}},
+				Summary: types.PolicySummary{Total: 1, ClusterCount: 1},
+			})
+		case "/api/v1/clusters/cluster-1/policy-results":
+			if got := r.URL.Query().Get("status"); got != "fail" {
+				t.Errorf("cluster policy status = %q, want fail", got)
+			}
+			_ = json.NewEncoder(w).Encode(api.PolicyResultsResponse{
+				Results: []types.PolicyResult{{PolicyID: "run-as-non-root", Status: types.PolicyFail, Severity: types.SeverityHigh}},
+				Summary: types.PolicySummary{Total: 1, ClusterCount: 1},
+			})
+		case "/api/v1/alerts":
+			if got := r.URL.Query().Get("status"); got != "firing" {
+				t.Errorf("alerts status = %q, want firing", got)
+			}
+			if got := r.URL.Query().Get("limit"); got != "25" {
+				t.Errorf("alerts limit = %q, want 25", got)
+			}
+			_ = json.NewEncoder(w).Encode(alertListResponse{
+				Alerts: []types.Alert{{ID: "alert-1", ClusterID: "cluster-1", Status: types.AlertStatusFiring, Severity: types.AlertSeverityCritical}},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, "token")
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	ctx := context.Background()
+
+	deployments, err := client.GetDeployments(ctx, "cluster-1", "payments")
+	if err != nil || len(deployments) != 1 || deployments[0].Name != "ledger-api" {
+		t.Fatalf("GetDeployments() = %#v, %v", deployments, err)
+	}
+	services, err := client.GetServices(ctx, "cluster-1", "payments")
+	if err != nil || len(services) != 1 || services[0].Name != "ledger-svc" {
+		t.Fatalf("GetServices() = %#v, %v", services, err)
+	}
+	policies, err := client.ListPolicies(ctx)
+	if err != nil || len(policies) != 1 || policies[0].ID != "k8s-version-skew" {
+		t.Fatalf("ListPolicies() = %#v, %v", policies, err)
+	}
+	fleetPolicies, err := client.GetPolicyResults(ctx, PolicyResultsQuery{
+		Status:   "fail",
+		Severity: "critical",
+		PolicyID: "no-privileged",
+	})
+	if err != nil || len(fleetPolicies.Results) != 1 || fleetPolicies.Summary.Total != 1 {
+		t.Fatalf("GetPolicyResults(fleet) = %#v, %v", fleetPolicies, err)
+	}
+	clusterPolicies, err := client.GetPolicyResults(ctx, PolicyResultsQuery{
+		ClusterID: "cluster-1",
+		Status:    "fail",
+	})
+	if err != nil || len(clusterPolicies.Results) != 1 || clusterPolicies.Results[0].PolicyID != "run-as-non-root" {
+		t.Fatalf("GetPolicyResults(cluster) = %#v, %v", clusterPolicies, err)
+	}
+	alerts, err := client.ListAlerts(ctx, AlertsQuery{Status: "firing", Limit: 25})
+	if err != nil || len(alerts) != 1 || alerts[0].ID != "alert-1" {
+		t.Fatalf("ListAlerts() = %#v, %v", alerts, err)
+	}
+}
