@@ -59,8 +59,10 @@ hub.
 | Rotate the agent registration token | No | No | Yes |
 
 The store rejects changes that would leave the hub without an enabled admin.
-Disabling or deleting a user invalidates access immediately because every
-request reloads the current user state.
+Disabling or deleting a user takes effect on their next request, because every
+request reloads the current user state. Open log streams and
+`/ws/clusters` connections recheck the session every five seconds and close once
+it has ended.
 
 ## Browser and API behavior
 
@@ -101,7 +103,8 @@ is lost has no reset path, because changing the bootstrap variables does not
 change an existing account. Every change is recorded in the
 audit log as `user.password_update`; passwords themselves never appear in audit
 records. The admin UI exposes resets on the Users page and displays the new
-password exactly once, mirroring registration-token rotation.
+password exactly once, mirroring registration-token rotation. Changing your own
+password is available through the API only.
 
 ## Admin web UI
 

@@ -71,7 +71,7 @@ func New(cfg *config.Config, logger *slog.Logger, st store.Store) *Server {
 	})
 	mux.HandleFunc("GET /readyz", server.handleReadyz)
 	mux.HandleFunc("GET /metrics", server.handleMetrics)
-	mux.HandleFunc("GET /ws/clusters", server.requireAuth(server.handleWSClusters))
+	mux.HandleFunc("GET /ws/clusters", server.requireAuthStream(server.handleWSClusters))
 
 	// registerAPIRoutes declares every /api/v1 route. It runs twice: once
 	// against the public mux and once against the fallback's shadow mux, which

@@ -10,7 +10,7 @@ import { PermissionNotice } from '../components/admin/PermissionNotice'
 import { useUsers } from '../hooks/useUsers'
 import { adminApi } from '../lib/adminApi'
 import { isAbortError, messageFrom } from '../lib/errors'
-import { roleLabels, roleOptions, type Role, type UserAccount } from '../types/admin'
+import { roleLabels, roleOptions, type Role, type UpdateUserInput, type UserAccount } from '../types/admin'
 import layout from '../styles/layout.module.css'
 import styles from './Users.module.css'
 
@@ -64,15 +64,12 @@ export function UsersPage() {
   )
 
   const mutate = useCallback(
-    async (target: UserAccount, changes: { role?: Role; disabled?: boolean }) => {
+    async (target: UserAccount, changes: UpdateUserInput) => {
       setBusyId(target.id)
       setActionError(null)
       setStatus(null)
       try {
-        const updated = await adminApi.updateUser(target.id, {
-          role: changes.role ?? target.role,
-          disabled: changes.disabled ?? target.disabled,
-        })
+        const updated = await adminApi.updateUser(target.id, changes)
         replaceUser(updated)
         setStatus(`${updated.username} was updated.`)
       } catch (caught) {
@@ -240,6 +237,7 @@ export function UsersPage() {
                           <td>
                             <Select
                               aria-label={`Role for ${account.username}`}
+                              className={styles.roleSelect}
                               value={account.role}
                               disabled={busy}
                               onChange={(event) => void mutate(account, { role: event.target.value as Role })}

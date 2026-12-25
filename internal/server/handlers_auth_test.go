@@ -76,7 +76,7 @@ func TestHandleLoginRejectsDisabledAccount(t *testing.T) {
 	server := newTestHTTPServer(t)
 	st := serverStoreForTest(t, server)
 	user := createTestUser(t, st, types.RoleOperator)
-	if err := st.UpdateUser(context.Background(), user.ID, types.RoleOperator, true); err != nil {
+	if err := st.UpdateUser(context.Background(), user.ID, types.RoleOperator, new(true)); err != nil {
 		t.Fatalf("UpdateUser() disabling account error = %v", err)
 	}
 

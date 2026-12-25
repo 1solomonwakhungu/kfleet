@@ -222,10 +222,11 @@ type CreateUserRequest struct {
 	Role     types.Role `json:"role"`
 }
 
-// UpdateUserRequest changes a user's role or enabled status.
+// UpdateUserRequest changes a user's role, enabled status, or both. A field
+// that is left out keeps its current value.
 type UpdateUserRequest struct {
-	Role     types.Role `json:"role"`
-	Disabled bool       `json:"disabled"`
+	Role     types.Role `json:"role,omitempty"`
+	Disabled *bool      `json:"disabled,omitempty"`
 }
 
 // UpdateUserPasswordRequest changes a user's password. A user changing their
