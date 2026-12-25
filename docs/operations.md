@@ -135,7 +135,7 @@ off from the hub goes unready within 45 seconds instead of reporting healthy
 while it retries. Transient unready during registration backoff is expected;
 persistent unready means the hub is unreachable, the token is wrong, or the
 agent cannot read its cluster's API server. Watch agent logs for
-`agent registration failed`, `agent heartbeat failed; re-registering`, or
+`agent registration failed`, `agent heartbeat failed`, or
 `failed to collect cluster state` to distinguish them.
 
 ## Upgrades

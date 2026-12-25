@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -55,7 +56,7 @@ func main() {
 	agentDone := make(chan struct{})
 	go func() {
 		defer close(agentDone)
-		run(ctx, cfg, clusterCollector, agentRegistrar, hubContact, logger)
+		run(ctx, cfg, heartbeatInterval, clusterCollector, agentRegistrar, hubContact, logger)
 	}()
 
 	select {
@@ -75,6 +76,7 @@ func main() {
 func run(
 	ctx context.Context,
 	cfg *config.Config,
+	heartbeatInterval time.Duration,
 	clusterCollector *collector.Collector,
 	agentRegistrar *registrar.Registrar,
 	hubContact *hubcontact.Tracker,
@@ -151,8 +153,12 @@ func run(
 }
 
 // runAgentLoop returns true when the root context is cancelled and false when
-// registration should be retried after a heartbeat failure or once the hub
-// reports a pending agent approved.
+// registration should be repeated because the hub rejected the agent's token or
+// approved a pending agent.
+//
+// After any other failed heartbeat the agent keeps its token and tries again. A
+// new registration would need the registration token, which may have changed
+// since.
 //
 // While the agent cannot read its cluster it sends no heartbeats, so the hub
 // marks the cluster unreachable instead of showing the last snapshot as
@@ -171,6 +177,7 @@ func runAgentLoop(
 	defer heartbeats.Stop()
 	defer reports.Stop()
 	readable := reportState(ctx, clusterCollector, clusterReporter, logger)
+	hubAway := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -186,12 +193,22 @@ func runAgentLoop(
 				if ctx.Err() != nil {
 					return true
 				}
-				logger.Error("agent heartbeat failed; re-registering", "error", err)
-				return false
+				if errors.Is(err, registrar.ErrTokenRejected) {
+					logger.Error("agent heartbeat failed; re-registering", "error", err)
+					return false
+				}
+				logger.Error("agent heartbeat failed", "error", err)
+				hubAway = true
+				continue
 			}
 			if reregister {
 				logger.Info("agent approved by hub; re-registering")
 				return false
+			}
+			if hubAway {
+				// The hub may show the cluster as unreachable until it reports.
+				hubAway = false
+				readable = reportState(ctx, clusterCollector, clusterReporter, logger)
 			}
 		case <-reports.C:
 			readable = reportState(ctx, clusterCollector, clusterReporter, logger)
