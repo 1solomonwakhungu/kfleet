@@ -52,6 +52,9 @@ Called once from deployment.yaml so every rendering path hits it exactly once.
 {{- if gt (int .Values.replicaCount) 1 -}}
 {{- fail "kfleet-hub: the hub uses SQLite and must run as a single replica (set replicaCount to 1)" -}}
 {{- end -}}
+{{- if hasKey .Values.auth "existingSecret" -}}
+{{- fail "kfleet-hub: auth.existingSecret does not exist, so the hub would have no administrator. Use auth.bootstrapAdmin.existingSecret." -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

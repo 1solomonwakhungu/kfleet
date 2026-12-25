@@ -83,8 +83,9 @@ The Helm charts set most of these through values (`registration.token`,
 `timeline.retention`, `tenant.id`); see each chart's `values.yaml`. Secrets
 can come from your own Kubernetes Secrets instead of chart-managed ones:
 the hub chart supports `registration.existingSecret` (key
-`registration-token`) and `auth.existingSecret` for bootstrap credentials,
-and the agent chart supports `hub.existingSecret` with `hub.existingSecretKey`
+`registration-token`) and `auth.bootstrapAdmin.existingSecret` for bootstrap
+credentials (keys `bootstrap-admin-username`, `bootstrap-admin-email`, and
+`bootstrap-admin-password`), and the agent chart supports `hub.existingSecret` with `hub.existingSecretKey`
 (default `hub-token`). For a hub behind a private CA, set the agent chart's
 `hub.caBundle` to the PEM bundle, which becomes the agent's `KFLEET_HUB_CA`.
 
@@ -159,6 +160,21 @@ to distinguish them.
 - **Upgrade hub and agent charts together** when the release changes the
   wire protocol (for example, log streaming), and re-check the agent's
   RBAC rules against the chart's current `values.yaml`.
+
+## Uninstalling
+
+`helm uninstall` of the hub also deletes its volume claim, and with it the
+database: clusters, users, alerts, timeline, and audit log. To keep the claim,
+set this annotation while the hub is still installed:
+
+```bash
+helm upgrade kfleet-hub oci://ghcr.io/1solomonwakhungu/charts/kfleet-hub \
+  --version <installed version> --namespace kfleet-system --reset-then-reuse-values \
+  --set 'persistence.annotations.helm\.sh/resource-policy=keep'
+```
+
+A new installation with the same release name and namespace then uses the old
+database, with its old users and passwords.
 
 ## Troubleshooting
 

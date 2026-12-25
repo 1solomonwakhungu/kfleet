@@ -66,6 +66,11 @@ spec:
             {{- end }}
             - name: KFLEET_TENANT_ID
               value: {{ .Values.tenant.id | quote }}
+            {{- range $name, $value := .Values.cluster.labels }}
+            {{- if not (kindIs "string" $value) }}
+            {{- fail (printf "kfleet-agent: cluster.labels.%s must be a string. Quote it in a values file, or use --set-string on the command line." $name) }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.cluster.labels }}
             - name: KFLEET_CLUSTER_LABELS
               value: {{ .Values.cluster.labels | toJson | quote }}

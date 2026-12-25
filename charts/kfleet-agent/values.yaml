@@ -27,6 +27,7 @@ tenant:
 
 cluster:
   name: ""
+  # Values must be strings, so quote numbers and true/false: tier: "1".
   labels: {}
 
 reportInterval: 30s
