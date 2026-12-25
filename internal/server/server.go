@@ -258,6 +258,7 @@ func (s *Server) heartbeatInterval() time.Duration {
 }
 
 func (s *Server) monitorStaleClusters(ctx context.Context) {
+	started := time.Now()
 	ticker := time.NewTicker(s.heartbeatInterval())
 	defer ticker.Stop()
 	for {
@@ -265,6 +266,10 @@ func (s *Server) monitorStaleClusters(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
+			// Agents could not send heartbeats while the hub was down.
+			if now.Sub(started) < 3*s.heartbeatInterval() {
+				continue
+			}
 			s.markStaleClusters(ctx, now.UTC())
 		}
 	}
