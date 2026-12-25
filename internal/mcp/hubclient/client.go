@@ -539,6 +539,10 @@ func (c *Client) ensureAuthenticated(ctx context.Context) error {
 		return fmt.Errorf("authenticate with hub: %w", err)
 	}
 	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode == http.StatusMethodNotAllowed && c.isDemoHub(ctx) {
+		c.loggedIn = true
+		return nil
+	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
 		var apiError api.ErrorResponse
@@ -555,4 +559,12 @@ func (c *Client) ensureAuthenticated(ctx context.Context) error {
 	}
 	c.loggedIn = true
 	return nil
+}
+
+// isDemoHub reports whether the hub serves public demo data, which needs no
+// login and refuses one.
+func (c *Client) isDemoHub(ctx context.Context) bool {
+	anonymous := &Client{hubURL: c.hubURL, httpClient: c.httpClient}
+	info, err := anonymous.GetRuntimeInfo(ctx)
+	return err == nil && info.DemoMode
 }
