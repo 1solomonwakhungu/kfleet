@@ -50,8 +50,8 @@ export function RemoveClusterCard({ clusterId, clusterName }: RemoveClusterCardP
             Remove cluster
           </Heading>
           <Text className={styles.description}>
-            Deletes {clusterName} from the hub along with its stored snapshots, alerts, and agent token. The cluster
-            itself is untouched, but its agent must re-register before it appears again.
+            Deletes {clusterName} from the hub along with its last snapshot and agent token. Its alerts are resolved and
+            its timeline is kept. The cluster itself is untouched, but its agent must re-register before it appears again.
           </Text>
           {!canRemove && (
             <Text className={styles.description}>Removing a cluster requires the operator or admin role.</Text>
@@ -86,8 +86,8 @@ export function RemoveClusterCard({ clusterId, clusterName }: RemoveClusterCardP
         onConfirm={() => void remove()}
       >
         <p>
-          This permanently removes {clusterName} and everything the hub stores about it: node and pod snapshots, alert
-          history, operational timeline, and the agent token.
+          This permanently removes {clusterName}, its node and pod snapshots, and its agent token. Its alerts and
+          timeline stay in the history.
         </p>
         <p>This cannot be undone.</p>
       </ConfirmDialog>

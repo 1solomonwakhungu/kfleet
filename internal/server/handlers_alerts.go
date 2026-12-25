@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -72,7 +73,7 @@ func (s *Server) handleAcknowledgeAlert(w http.ResponseWriter, r *http.Request) 
 	r.Body = http.MaxBytesReader(w, r.Body, maxAlertRequestBodyBytes)
 	request := acknowledgeAlertRequest{AcknowledgedBy: "operator"}
 	decoder := json.NewDecoder(r.Body)
-	if err := decoder.Decode(&request); err != nil {
+	if err := decoder.Decode(&request); err != nil && !errors.Is(err, io.EOF) {
 		api.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}

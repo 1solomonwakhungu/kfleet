@@ -183,3 +183,22 @@ func assertResult(
 	}
 	t.Fatalf("missing result %s/%s/%s", policyID, clusterID, subjectName)
 }
+
+// A cluster that never reported has no evidence, which is not the same as
+// evidence that has gone old.
+func TestClusterThatNeverReportedIsUnknown(t *testing.T) {
+	reader := &fakeReader{clusters: map[string][]types.Cluster{"default": {{ID: "new", Name: "new"}}}}
+	engine := NewEngine(reader, 90*time.Second)
+	results, err := engine.Evaluate(context.Background(), "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) == 0 {
+		t.Fatal("no results")
+	}
+	for _, result := range results {
+		if result.Status != types.PolicyUnknown {
+			t.Errorf("%s is %s (%s), want %s", result.PolicyID, result.Status, result.Message, types.PolicyUnknown)
+		}
+	}
+}

@@ -487,6 +487,11 @@ func newResultWithSubject(policy types.Policy, subject types.PolicySubject, obse
 }
 
 func setStale(result *types.PolicyResult, staleAfter time.Duration) {
+	if result.ObservedAt.IsZero() {
+		result.Status = types.PolicyUnknown
+		result.Message = "The cluster has not reported yet"
+		return
+	}
 	result.Status = types.PolicyStale
 	result.Message = "Cluster snapshot is older than the freshness threshold"
 	result.Expected = map[string]string{"freshWithin": staleAfter.String()}

@@ -278,7 +278,11 @@ func (s *Server) markStaleClusters(ctx context.Context, now time.Time) {
 	}
 	cutoff := now.Add(-3 * s.heartbeatInterval())
 	for _, cluster := range clusters {
-		if cluster.LastHeartbeat.IsZero() || !cluster.LastHeartbeat.Before(cutoff) || cluster.Health == types.HealthUnreachable {
+		if cluster.LastHeartbeat.IsZero() || !cluster.LastHeartbeat.Before(cutoff) {
+			continue
+		}
+		if cluster.Health == types.HealthUnreachable {
+			s.alerts.EvaluateOngoing(ctx, cluster, cluster.LastHeartbeat)
 			continue
 		}
 		oldHealth := cluster.Health

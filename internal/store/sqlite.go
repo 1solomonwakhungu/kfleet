@@ -407,6 +407,9 @@ func (s *sqliteStore) CreateCluster(ctx context.Context, cluster types.Cluster) 
 		cluster.LastHeartbeat,
 		string(labels),
 	)
+	if isUniqueViolation(err) {
+		return ErrConflict
+	}
 	if err != nil {
 		return fmt.Errorf("create cluster: %w", err)
 	}
@@ -508,11 +511,31 @@ func (s *sqliteStore) ListClustersForTenant(ctx context.Context, tenantID string
 }
 
 func (s *sqliteStore) DeleteCluster(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, "DELETE FROM clusters WHERE id = ?", id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin cluster deletion: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, "DELETE FROM clusters WHERE id = ?", id)
 	if err != nil {
 		return fmt.Errorf("delete cluster: %w", err)
 	}
-	return requireAffectedRow(result)
+	if err := requireAffectedRow(result); err != nil {
+		return err
+	}
+	// Alerts outlive the cluster, but no later health change can resolve them.
+	now := time.Now().UTC()
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE alerts SET status = ?, resolved_at = ?, updated_at = ?
+		WHERE cluster_id = ? AND status IN (?, ?)`,
+		types.AlertStatusResolved, now, now, id, types.AlertStatusFiring, types.AlertStatusAcknowledged,
+	); err != nil {
+		return fmt.Errorf("resolve alerts of deleted cluster: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit cluster deletion: %w", err)
+	}
+	return nil
 }
 
 func (s *sqliteStore) UpdateHealth(
