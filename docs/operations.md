@@ -237,10 +237,19 @@ Re-registration rotates the cluster's agent token, so the hub demands proof
 the caller still holds the current credential (`existingAgentToken`). The
 bundled agent carries its token in memory and re-registers fine, but a
 restarted agent process has lost it and the hub never re-issues a stored
-token. **Fix:** remove the cluster (operator or admin, from the cluster
-detail page or `DELETE /api/v1/clusters/{id}`) and let the agent register
-fresh. This is the supported recovery path today; there is no agent-token
-reset endpoint.
+token. **Fix:** stop the agent, remove the cluster (operator or admin, from the
+cluster detail page or `DELETE /api/v1/clusters/{id}`), then start the agent and
+approve it. If an old agent pod is still running when you remove the cluster, as
+during a rolling update, it can register first and the new pod stays refused:
+
+```bash
+kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=0
+# Remove the cluster in the hub, then:
+kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=1
+```
+
+This is the supported recovery path today; there is no agent-token reset
+endpoint.
 
 ### Pod logs return 503 "no agent is connected for this cluster"
 
