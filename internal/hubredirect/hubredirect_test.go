@@ -54,3 +54,10 @@ func TestCheckStopsARedirectLoop(t *testing.T) {
 		t.Errorf("Check() error = %v, want the redirect limit", err)
 	}
 }
+
+func TestCheckDoesNotSuggestLeavingHTTPS(t *testing.T) {
+	err := Check(chain("https://hub.test/a", "http://hub.test/a"))
+	if err == nil || !strings.Contains(err.Error(), "http://hub.test") || strings.Contains(err.Error(), "set KFLEET_HUB_URL") {
+		t.Errorf("Check() error = %v, want it to name the address without suggesting it", err)
+	}
+}

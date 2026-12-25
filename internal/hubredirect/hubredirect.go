@@ -33,6 +33,9 @@ func Check(request *http.Request, via []*http.Request) error {
 		}
 	}
 	target := to.Scheme + "://" + to.Host
+	if from.Scheme == "https" && to.Scheme != "https" {
+		return fmt.Errorf("the hub redirects from HTTPS to %s, and credentials are not sent on without encryption; check the hub's ingress or proxy", target)
+	}
 	return fmt.Errorf("the hub redirects to %s, and credentials are not sent on to another address; if that is your hub, set KFLEET_HUB_URL to it", target)
 }
 

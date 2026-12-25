@@ -73,8 +73,8 @@ func TestCredentialsStayWithTheHubOnRedirect(t *testing.T) {
 							t.Errorf("sent to the other address: %s", sent)
 						}
 					}
-					if err == nil || !strings.Contains(err.Error(), target.target) || !strings.Contains(err.Error(), "KFLEET_HUB_URL") {
-						t.Errorf("error = %v, want it to name %s and KFLEET_HUB_URL", err, target.target)
+					if err == nil || !strings.Contains(err.Error(), target.target) {
+						t.Errorf("error = %v, want it to name %s", err, target.target)
 					}
 					if err != nil && (strings.Contains(err.Error(), hubPassword) || strings.Contains(err.Error(), "session-secret")) {
 						t.Errorf("error contains a credential: %v", err)
