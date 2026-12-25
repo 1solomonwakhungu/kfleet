@@ -383,7 +383,7 @@ Every tool carries read-only MCP tool annotations (`readOnlyHint`, non-destructi
 | `get_deployments` | Deployments and rollout readiness in a cluster, optionally filtered by namespace |
 | `get_services` | Services (type, ClusterIP, external IPs, and ports) in a cluster, optionally filtered by namespace |
 | `get_events` | Kubernetes events from the latest snapshot (filterable by namespace and `Normal`/`Warning`) |
-| `get_recent_events` | Durable operational timeline (registrations, disconnects, reconnects, version changes, policy findings) |
+| `get_recent_events` | Durable operational timeline (registrations, disconnects, reconnects, version changes) |
 | `find_crashloop_pods` | Pods in `CrashLoopBackOff` or with `>= 5` container restarts across one cluster or the whole fleet |
 | `get_pod_logs` | Recent log lines for a pod container, including `previous: true` for crashlooping containers (default 100 lines, max 1000, capped at 256 KiB) |
 | `get_policy_results` | Cross-cluster policy and configuration drift results across the fleet or a single cluster |
@@ -404,7 +404,7 @@ Every tool carries read-only MCP tool annotations (`readOnlyHint`, non-destructi
 - *"List my clusters and summarize anything that is not healthy."*
 - *"Find crashlooping pods across the fleet and show me the previous container logs from the worst one."*
 - *"Diagnose the production cluster and explain its recent Warning events."*
-- *"Show recent disconnects, reconnects, alerts, and policy findings across the fleet."*
+- *"Show recent disconnects, reconnects, and alerts across the fleet, and which policies fail now."*
 
 A standalone MCP binary entrypoint also lives at `./cmd/mcp`.
 
@@ -417,7 +417,7 @@ A standalone MCP binary entrypoint also lives at `./cmd/mcp`.
 | Shareable incident artifacts | 1-click Markdown incident brief, self-contained read-only HTML snapshot export, and 1-click MCP prompt sharing | [sharing-and-onboarding.md](docs/sharing-and-onboarding.md) |
 | Pod logs | Live log streaming through the reverse agent channel with follow, `tailLines`, `sinceSeconds`, `previous`, and search | [pod-logs.md](docs/pod-logs.md) |
 | Read-only MCP server | 13 read-only annotated tools, 3 guided prompts, 2 resources, deep UI links, and `kfleet mcp-config` setup for Claude Code, Claude Desktop, Cursor, and Codex | [MCP setup](#use-it-from-an-ai-client-mcp) |
-| Operational timeline | Append-only history of registrations, approvals, health changes, disconnects, reconnects, version changes, and policy findings (90-day retention, survives cluster deletion) | [api.md](docs/api.md#timeline-and-policy-findings) |
+| Operational timeline | Append-only history of registrations, approvals, health changes, disconnects, reconnects, and version changes, plus findings that other tools post (90-day retention, survives cluster deletion) | [api.md](docs/api.md#timeline-and-policy-findings) |
 | Policy & drift | 7 built-in read-only checks (`kubernetes-version-consistency`, `required-cluster-labels`, `namespace-consistency`, `workload-configuration-consistency`, `workload-availability`, `pod-security-baseline`, `namespace-pod-security`) reporting `pass`, `fail`, `unknown`, or `stale` | [policy-drift.md](docs/policy-drift.md) |
 | Health alerts | Alerts on `degraded` / `unreachable` transitions with acknowledgement and HMAC-SHA256-signed webhooks with durable retries | [alerts.md](docs/alerts.md) |
 | Users & audit | `admin`, `operator`, and `read_only` roles (unlimited read-only viewers) with an append-only audit log of security-relevant actions | [authentication.md](docs/authentication.md) |

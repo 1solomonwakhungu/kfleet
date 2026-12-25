@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -258,7 +259,12 @@ func deploymentInfo(deployment appsv1.Deployment, collectedAt time.Time) Deploym
 		images = append(images, container.Image)
 	}
 	sort.Strings(images)
-	config, _ := json.Marshal(deployment.Spec)
+	spec := deployment.Spec
+	if _, restarted := spec.Template.Annotations[restartedAtAnnotation]; restarted {
+		spec.Template.Annotations = maps.Clone(spec.Template.Annotations)
+		delete(spec.Template.Annotations, restartedAtAnnotation)
+	}
+	config, _ := json.Marshal(spec)
 	hash := sha256.Sum256(config)
 	return DeploymentInfo{
 		Namespace:         deployment.Namespace,
@@ -280,9 +286,19 @@ func effectiveRunAsNonRoot(pod *corev1.PodSecurityContext, container *corev1.Sec
 	return pod != nil && pod.RunAsNonRoot != nil && *pod.RunAsNonRoot
 }
 
+// restartedAtAnnotation is what kubectl rollout restart changes.
+const restartedAtAnnotation = "kubectl.kubernetes.io/restartedAt"
+
+// dropsAllCapabilities allows what the restricted Pod Security Standard allows
+// a container to add back.
 func dropsAllCapabilities(security *corev1.SecurityContext) bool {
 	if security == nil || security.Capabilities == nil {
 		return false
+	}
+	for _, capability := range security.Capabilities.Add {
+		if capability != "NET_BIND_SERVICE" {
+			return false
+		}
 	}
 	for _, capability := range security.Capabilities.Drop {
 		if strings.EqualFold(string(capability), "ALL") {

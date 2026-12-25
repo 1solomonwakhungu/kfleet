@@ -151,7 +151,7 @@ func registerTools(server *mcpserver.MCPServer, hub *hubclient.Client) {
 		},
 		mcpserver.ServerTool{
 			Tool: readOnlyTool("get_recent_events",
-				protocol.WithDescription("Get recent operational timeline events (registration, approval, heartbeat state changes, version changes, reconnects, policy findings) for one cluster or the entire fleet."),
+				protocol.WithDescription("Get recent operational timeline events (registration, approval, heartbeat state changes, version changes, reconnects) for one cluster or the entire fleet."),
 				protocol.WithString("cluster", protocol.Description("Optional cluster name or ID; omit for a fleet-wide timeline")),
 				protocol.WithString("since", protocol.Description("Optional RFC3339 timestamp; only events at or after this time")),
 				protocol.WithString("until", protocol.Description("Optional RFC3339 timestamp; only events strictly before this time")),

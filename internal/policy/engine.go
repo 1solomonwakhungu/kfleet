@@ -417,13 +417,13 @@ func (e *Engine) evaluateSecurity(ctx context.Context, clusters []types.Cluster,
 				result.Message = "Pod security context was not reported by the agent"
 			} else {
 				violations := podSecurityViolations(pod)
-				result.Expected = map[string]string{"profile": "restricted"}
+				result.Expected = map[string]string{"violations": "none"}
 				if len(violations) == 0 {
 					result.Status = types.PolicyPass
-					result.Message = "Pod meets the built-in restricted security profile"
+					result.Message = "Pod passes the built-in security checks"
 				} else {
 					result.Status = types.PolicyFail
-					result.Message = "Pod violates the built-in restricted security profile"
+					result.Message = "Pod fails the built-in security checks"
 					result.Actual = map[string]string{"violations": strings.Join(violations, ",")}
 				}
 			}

@@ -105,7 +105,7 @@ func (h *promptHandlers) investigateCluster(_ context.Context, request protocol.
 	b.WriteString("Steps:\n")
 	fmt.Fprintf(&b, "1. Call `diagnose_cluster` with `cluster=%q` to collect cluster health, nodes, crashlooping pods, unavailable deployments, failing policies, active alerts, and Warning events.\n", cluster)
 	b.WriteString("2. For each pod in `CrashLoopBackOff` or with high restarts, call `get_pod_logs` with `previous=true` (and current logs if previous logs are empty) to capture the failure reason.\n")
-	fmt.Fprintf(&b, "3. Call `get_recent_events` with `cluster=%q` to inspect recent operational timeline changes (agent disconnects, version changes, heartbeat state changes, and policy findings).\n", cluster)
+	fmt.Fprintf(&b, "3. Call `get_recent_events` with `cluster=%q` to inspect recent operational timeline changes (agent disconnects, version changes, and heartbeat state changes).\n", cluster)
 	b.WriteString("4. If deployments are unavailable or services appear affected, call `get_deployments` and `get_events` to correlate rollout or scheduling issues.\n\n")
 	b.WriteString("Output format:\n")
 	b.WriteString("- Lead with a concise plain-English summary of what is broken and the most likely root cause.\n")
