@@ -343,7 +343,7 @@ func (a app) quickstart(ctx context.Context, args []string) (err error) {
 			id, created := current.CreatedClusters[name]
 			switch {
 			case created && id == "":
-				return fmt.Errorf("an earlier quickstart may not have finished %s; if you did not create it yourself, delete it with 'kind delete cluster --name %s'", name, name)
+				return errors.New(unfinishedHint(name))
 			case created:
 				fmt.Fprintf(a.stdout, "%s already exists.\n", name)
 			default:
@@ -461,7 +461,6 @@ func (a app) createCluster(ctx context.Context, current *state, name string) err
 	createErr := a.runner.Run(ctx, "kind", "create", "cluster", "--name", name)
 
 	// The rest also has to happen after Ctrl-C.
-	interrupted := ctx.Err() != nil
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
 	if createErr == nil {
@@ -472,21 +471,22 @@ func (a app) createCluster(ctx context.Context, current *state, name string) err
 		current.CreatedClusters[name] = id
 		return a.writeState(*current)
 	}
-	// kind removes a cluster it could not create, unless it was interrupted.
-	if interrupted {
-		fmt.Fprintf(a.stdout, "Deleting the unfinished cluster %s...\n", name)
-		if _, err := a.runner.Output(ctx, "kind", "delete", "cluster", "--name", name); err != nil {
-			fmt.Fprintln(a.stderr, err)
-			return createErr
-		}
-	}
-	// A cluster that is still there is either unfinished, because Docker stopped,
-	// or not from this run. Keep the record, so that the user is asked about it.
-	if existing, err := a.kindClusters(ctx); err != nil || slices.Contains(existing, name) {
+	// kind removes a cluster it could not create, unless it was interrupted or
+	// Docker stopped. One that is still there can also be the user's, made while
+	// kind pulled its image. Keep the record and leave the decision to the user.
+	existing, err := a.kindClusters(ctx)
+	if err != nil {
 		return createErr
+	}
+	if slices.Contains(existing, name) {
+		return fmt.Errorf("%w\n%s", createErr, unfinishedHint(name))
 	}
 	delete(current.CreatedClusters, name)
 	return errors.Join(createErr, a.writeState(*current))
+}
+
+func unfinishedHint(name string) string {
+	return fmt.Sprintf("%s may be left unfinished by quickstart. If you did not create it yourself, delete it with 'kind delete cluster --name %s'.", name, name)
 }
 
 func (a app) recordInstallation(current *state, name string) error {
@@ -731,8 +731,16 @@ func (a app) cleanup(ctx context.Context, args []string) error {
 		case !slices.Contains(existing, name):
 			fmt.Fprintf(a.stdout, "%s no longer exists in this Docker context.\n", name)
 		case created && id == "":
-			fmt.Fprintf(a.stdout, "Kept %s, because quickstart did not finish creating it. If you did not create it yourself, delete it with 'kind delete cluster --name %s'.\n", name, name)
+			fmt.Fprintf(a.stdout, "Kept %s. %s\n", name, unfinishedHint(name))
 		case created:
+			// Deleting the clusters before this one took a while.
+			if currentID, err := a.nodeID(ctx, name); err != nil {
+				failures = append(failures, err)
+				continue
+			} else if currentID != id {
+				fmt.Fprintf(a.stdout, "Kept %s, because quickstart did not create it.\n", name)
+				break
+			}
 			if _, err := a.runner.Output(ctx, "kind", "delete", "cluster", "--name", name); err != nil {
 				failures = append(failures, fmt.Errorf("delete %s: %w", name, err))
 				continue
@@ -797,7 +805,7 @@ func (a app) status(ctx context.Context, args []string) error {
 	}
 	ready, statusCode, err := a.hubReady(ctx, current.Port)
 	if err != nil {
-		fmt.Fprintf(a.stdout, "kfleet is not reachable at http://localhost:%d\n", current.Port)
+		fmt.Fprintf(a.stdout, "kfleet is not reachable at http://localhost:%d. Run 'kfleet quickstart --clusters %d --port %d' again to reconnect it.\n", current.Port, current.Clusters, current.Port)
 		return nil
 	}
 	if !ready && statusCode == http.StatusOK {
@@ -833,7 +841,7 @@ func (a app) readState() (state, error) {
 	}
 	var result state
 	if err := json.Unmarshal(data, &result); err != nil {
-		return state{}, fmt.Errorf("read quickstart state in %s: %w", a.statePath, err)
+		return state{}, fmt.Errorf("%s is damaged (%w); delete it, and delete the clusters of the quickstart with 'kind delete cluster --name <name>'", a.statePath, err)
 	}
 	return result, nil
 }

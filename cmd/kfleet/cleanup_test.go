@@ -189,26 +189,24 @@ func TestCleanupFailsWhenDockerIsUnreachable(t *testing.T) {
 }
 
 // Ctrl-C while kind created a cluster left half a cluster, and every later
-// quickstart failed on it.
+// quickstart failed on it without a hint.
 func TestQuickstartRunsAgainAfterAnInterruptedClusterCreation(t *testing.T) {
 	m := &machine{interruptAt: "kind create cluster --name kfleet-2"}
 	a, port := quickstartApp(t, m, healthyHub("kfleet-1", "kfleet-2"))
 	ctx, cancel := context.WithCancel(context.Background())
 	m.interrupt = cancel
-	if err := a.run(ctx, quickstartArgs(2, port)); err == nil {
-		t.Fatal("interrupted quickstart reported success")
+	const command = "kind delete cluster --name kfleet-2"
+	if err := a.run(ctx, quickstartArgs(2, port)); err == nil || !strings.Contains(err.Error(), command) {
+		t.Fatalf("error = %v, want it to mention %q", err, command)
 	}
-	if !slices.Equal(m.clusters, []string{"kfleet-1"}) {
-		t.Fatalf("clusters left = %v, want only the finished kfleet-1", m.clusters)
+	m.interruptAt = ""
+	if err := a.run(context.Background(), quickstartArgs(2, port)); err == nil || !strings.Contains(err.Error(), command) {
+		t.Fatalf("second error = %v, want it to mention %q", err, command)
 	}
 
-	m.interruptAt = ""
-	if err := a.run(context.Background(), quickstartArgs(2, port)); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.run(context.Background(), []string{"cleanup"}); err != nil {
-		t.Fatal(err)
-	}
+	m.remove("kfleet-2")
+	mustRun(t, a, quickstartArgs(2, port)...)
+	mustRun(t, a, "cleanup")
 	if len(m.clusters) != 0 {
 		t.Fatalf("clusters left = %v, want none", m.clusters)
 	}
@@ -379,7 +377,6 @@ func TestCleanupKeepsAClusterMadeLaterWithTheSameName(t *testing.T) {
 			}
 			m.interruptAt = ""
 			recreate(m, "kfleet-2")
-			mustRun(t, a, quickstartArgs(2, port)...)
 		},
 		"after an unfinished cleanup": func(t *testing.T, a app, m *machine, port int) {
 			mustRun(t, a, quickstartArgs(3, port)...)
@@ -477,6 +474,41 @@ func TestQuickstartRemembersAClusterWhenDockerStops(t *testing.T) {
 	mustRun(t, a, "cleanup")
 	if !strings.Contains(stdout.String(), command) {
 		t.Errorf("cleanup output = %q, want it to mention %q", stdout, command)
+	}
+}
+
+// The user can also replace a cluster while cleanup deletes another one.
+func TestCleanupChecksAClusterRightBeforeItDeletesIt(t *testing.T) {
+	m := &machine{}
+	a, port := quickstartApp(t, m, healthyHub("kfleet-1", "kfleet-2"))
+	mustRun(t, a, quickstartArgs(2, port)...)
+	m.meanwhile = map[string]func(){"kind delete cluster --name kfleet-1": func() {
+		m.remove("kfleet-2")
+		_ = m.create("kfleet-2")
+	}}
+	mustRun(t, a, "cleanup")
+	if !slices.Equal(m.clusters, []string{"kfleet-2"}) {
+		t.Fatalf("clusters left = %v, want the user's kfleet-2", m.clusters)
+	}
+}
+
+// kind pulls an image before it creates containers. After Ctrl-C in that time, a
+// cluster with the same name is the user's.
+func TestInterruptedQuickstartDeletesNothing(t *testing.T) {
+	m := &machine{}
+	a, port := quickstartApp(t, m, healthyHub("kfleet-1"))
+	ctx, cancel := context.WithCancel(context.Background())
+	m.meanwhile = map[string]func(){"kind create cluster --name kfleet-1": func() {
+		_ = m.create("kfleet-1")
+		cancel()
+	}}
+	const command = "kind delete cluster --name kfleet-1"
+	if err := a.run(ctx, quickstartArgs(1, port)); err == nil || !strings.Contains(err.Error(), command) {
+		t.Errorf("quickstart error = %v, want it to mention %q", err, command)
+	}
+	mustRun(t, a, "cleanup")
+	if !slices.Equal(m.clusters, []string{"kfleet-1"}) {
+		t.Fatalf("clusters left = %v, want the user's kfleet-1", m.clusters)
 	}
 }
 
