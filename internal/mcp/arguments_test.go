@@ -35,13 +35,17 @@ func TestUnreadableArgumentsAreRejected(t *testing.T) {
 func TestReadableArgumentsStayAccepted(t *testing.T) {
 	hub, _ := newRichFakeHub(t, &richFakeHub{})
 	client := newTestClient(t, hub)
-	for tool, arguments := range map[string]map[string]any{
-		"get_alerts":          {"status": "FIRING", "limit": "50"},
-		"find_crashloop_pods": {"cluster": nil, "somethingElse": 1},
-		"get_policy_results":  {"severity": ""},
+	for _, call := range []struct {
+		tool      string
+		arguments map[string]any
+	}{
+		{"get_alerts", map[string]any{"status": "FIRING", "limit": "50"}},
+		{"get_alerts", map[string]any{"limit": ""}},
+		{"find_crashloop_pods", map[string]any{"cluster": nil, "somethingElse": 1}},
+		{"get_policy_results", map[string]any{"severity": ""}},
 	} {
-		if result := callTool(t, client, tool, arguments); result.IsError {
-			t.Errorf("%s %v error = %s", tool, arguments, resultText(t, result))
+		if result := callTool(t, client, call.tool, call.arguments); result.IsError {
+			t.Errorf("%s %v error = %s", call.tool, call.arguments, resultText(t, result))
 		}
 	}
 }

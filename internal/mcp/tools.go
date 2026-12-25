@@ -187,12 +187,12 @@ func registerTools(server *mcpserver.MCPServer, hub *hubclient.Client) {
 
 // checkArguments rejects arguments the request accessors cannot read. They
 // fall back to the default instead, so a filter would silently not apply.
-// Unset (null) arguments and numbers or booleans sent as text stay accepted.
+// Unset (null or empty) arguments and numbers or booleans sent as text stay accepted.
 func checkArguments(tool protocol.Tool, next mcpserver.ToolHandlerFunc) mcpserver.ToolHandlerFunc {
 	return func(ctx context.Context, request protocol.CallToolRequest) (*protocol.CallToolResult, error) {
 		for name, value := range request.GetArguments() {
 			property, ok := tool.InputSchema.Properties[name].(map[string]any)
-			if !ok || value == nil {
+			if !ok || value == nil || value == "" {
 				continue
 			}
 			switch property["type"] {
