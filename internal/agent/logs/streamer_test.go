@@ -12,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 func TestStreamerReadsFakeClientsetLogs(t *testing.T) {
@@ -217,5 +218,52 @@ func TestStreamerReadsPreviousLogsFromFakeClientset(t *testing.T) {
 	}
 	if len(lines) == 0 {
 		t.Fatalf("Stream() produced no lines")
+	}
+}
+
+// Kubernetes refuses a log request without a container name for a pod that has
+// several, so the logs of any pod with a sidecar did not open.
+func TestStreamerPicksAContainer(t *testing.T) {
+	sidecarFirst := corev1.PodSpec{
+		InitContainers: []corev1.Container{{Name: "migrate"}},
+		Containers:     []corev1.Container{{Name: "proxy"}, {Name: "api"}},
+	}
+	clientset := fake.NewSimpleClientset(
+		&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "plain", Namespace: "apps"}, Spec: sidecarFirst},
+		&corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+			Name: "annotated", Namespace: "apps",
+			Annotations: map[string]string{"kubectl.kubernetes.io/default-container": "api"},
+		}, Spec: sidecarFirst},
+		// The annotation can outlive a renamed container.
+		&corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+			Name: "outdated", Namespace: "apps",
+			Annotations: map[string]string{"kubectl.kubernetes.io/default-container": "app"},
+		}, Spec: sidecarFirst},
+	)
+	for _, test := range []struct{ pod, requested, want string }{
+		{"plain", "", "proxy"},
+		{"annotated", "", "api"},
+		{"outdated", "", "proxy"},
+		{"plain", "migrate", "migrate"},
+	} {
+		clientset.ClearActions()
+		err := NewStreamer(clientset).Stream(context.Background(), Request{Namespace: "apps", Pod: test.pod, Container: test.requested, TailLines: 10},
+			func(string) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, action := range clientset.Actions() {
+			// The chart lets the agent list pods, but not get them.
+			if action.Matches("get", "pods") && action.GetSubresource() == "" {
+				t.Error("the agent may not get pods")
+			}
+			if generic, ok := action.(k8stesting.GenericAction); ok && action.GetSubresource() == "log" {
+				got = generic.GetValue().(*corev1.PodLogOptions).Container
+			}
+		}
+		if got != test.want {
+			t.Errorf("pod %s, container %q: read %q, want %q", test.pod, test.requested, got, test.want)
+		}
 	}
 }

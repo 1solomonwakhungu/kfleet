@@ -172,7 +172,7 @@ func registerTools(server *mcpserver.MCPServer, hub *hubclient.Client) {
 				protocol.WithString("cluster", protocol.Required(), protocol.Description("Cluster name or ID")),
 				protocol.WithString("namespace", protocol.Required(), protocol.Description("Kubernetes namespace of the pod")),
 				protocol.WithString("pod", protocol.Required(), protocol.Description("Pod name")),
-				protocol.WithString("container", protocol.Description("Optional container name; required for pods with more than one container")),
+				protocol.WithString("container", protocol.Description("Optional container name (default: the default container of the pod)")),
 				protocol.WithNumber("tailLines", protocol.Description("Number of most recent lines to return (default 100, max 1000)")),
 				protocol.WithBoolean("previous", protocol.Description("Read logs from the previous terminated container instance (default false)")),
 				protocol.WithNumber("sinceSeconds", protocol.Description("Optional; only return lines newer than this many seconds"))),

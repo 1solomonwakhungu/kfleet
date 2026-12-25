@@ -121,3 +121,29 @@ func TestCollect(t *testing.T) {
 		t.Fatalf("collection metadata = (%v, %q)", state.CollectedAt, state.AgentVersion)
 	}
 }
+
+// Routine events of a busy cluster pushed the warning that explains a problem
+// out of the snapshot.
+func TestCollectKeepsWarningsWhenThereAreTooManyEvents(t *testing.T) {
+	now := time.Now()
+	event := func(name, eventType string, age time.Duration) runtime.Object {
+		return &corev1.Event{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"}, Type: eventType,
+			LastTimestamp: metav1.NewTime(now.Add(-age)),
+		}
+	}
+	objects := []runtime.Object{event("failed-scheduling", corev1.EventTypeWarning, time.Hour)}
+	for index := range maxEvents + 20 {
+		objects = append(objects, event(fmt.Sprintf("routine-%03d", index), corev1.EventTypeNormal, time.Duration(index)*time.Second))
+	}
+	state, err := (&Collector{clientset: fake.NewSimpleClientset(objects...)}).Collect(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Events) != maxEvents {
+		t.Fatalf("events = %d, want %d", len(state.Events), maxEvents)
+	}
+	if first, last := state.Events[0].Name, state.Events[maxEvents-1].Name; first != "routine-000" || last != "failed-scheduling" {
+		t.Fatalf("first event = %s, last = %s, want newest first with the old warning kept", first, last)
+	}
+}

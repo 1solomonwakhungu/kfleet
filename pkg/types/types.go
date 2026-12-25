@@ -62,13 +62,16 @@ type Pod struct {
 
 // Event describes an event observed in a managed cluster.
 type Event struct {
-	ClusterID     string    `json:"clusterId"`
-	Namespace     string    `json:"namespace"`
-	Reason        string    `json:"reason"`
-	Message       string    `json:"message"`
-	Type          string    `json:"type"`
-	Count         int32     `json:"count"`
-	LastTimestamp time.Time `json:"lastTimestamp"`
+	ClusterID string `json:"clusterId"`
+	Namespace string `json:"namespace"`
+	Reason    string `json:"reason"`
+	Message   string `json:"message"`
+	Type      string `json:"type"`
+	// InvolvedObject is the kind and name, such as "Pod/api-1". It is empty
+	// for snapshots stored before the hub kept it.
+	InvolvedObject string    `json:"involvedObject"`
+	Count          int32     `json:"count"`
+	LastTimestamp  time.Time `json:"lastTimestamp"`
 }
 
 // ServicePort describes a port exposed by a Kubernetes service.

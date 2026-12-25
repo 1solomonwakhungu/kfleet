@@ -341,6 +341,7 @@ func Open(dbPath string) (Store, error) {
 		{table: "snapshot_pods", name: "host_ipc", definition: "INTEGER NOT NULL DEFAULT 0"},
 		{table: "snapshot_deployments", name: "config_hash", definition: "TEXT NOT NULL DEFAULT ''"},
 		{table: "snapshot_deployments", name: "images", definition: "TEXT NOT NULL DEFAULT '[]'"},
+		{table: "snapshot_events", name: "involved_object", definition: "TEXT NOT NULL DEFAULT ''"},
 	} {
 		if err := ensureColumn(db, column.table, column.name, column.definition); err != nil {
 			_ = db.Close()
@@ -789,10 +790,10 @@ func (s *sqliteStore) ReplaceSnapshot(
 	for index, event := range snapshot.Events {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO snapshot_events (
-				cluster_id, sequence, namespace, reason, message, type, count, last_timestamp
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				cluster_id, sequence, namespace, reason, message, type, involved_object, count, last_timestamp
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, index, event.Namespace, event.Reason, event.Message,
-			event.Type, event.Count, event.LastTimestamp); err != nil {
+			event.Type, event.InvolvedObject, event.Count, event.LastTimestamp); err != nil {
 			return fmt.Errorf("insert snapshot event: %w", err)
 		}
 	}
@@ -963,7 +964,7 @@ func (s *sqliteStore) ListDeployments(ctx context.Context, clusterID, namespace 
 
 func (s *sqliteStore) ListEvents(ctx context.Context, clusterID, namespace string) ([]types.Event, error) {
 	query := `
-		SELECT namespace, reason, message, type, count, last_timestamp
+		SELECT namespace, reason, message, type, involved_object, count, last_timestamp
 		FROM snapshot_events WHERE cluster_id = ?`
 	args := []any{clusterID}
 	if namespace != "" {
@@ -980,7 +981,7 @@ func (s *sqliteStore) ListEvents(ctx context.Context, clusterID, namespace strin
 	events := make([]types.Event, 0)
 	for rows.Next() {
 		event := types.Event{ClusterID: clusterID}
-		if err := rows.Scan(&event.Namespace, &event.Reason, &event.Message, &event.Type, &event.Count, &event.LastTimestamp); err != nil {
+		if err := rows.Scan(&event.Namespace, &event.Reason, &event.Message, &event.Type, &event.InvolvedObject, &event.Count, &event.LastTimestamp); err != nil {
 			return nil, fmt.Errorf("scan snapshot event: %w", err)
 		}
 		events = append(events, event)

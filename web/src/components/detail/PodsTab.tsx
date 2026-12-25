@@ -18,7 +18,7 @@ const phaseVariants: Record<string, LabelVariant> = {
 
 function age(iso: string): string {
   const date = new Date(iso)
-  if (Number.isNaN(date.getTime()) || date.getTime() === 0) return '—'
+  if (Number.isNaN(date.getTime()) || date.getTime() <= 0) return '—'
   const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000))
   if (seconds < 60) return `${seconds}s`
   const minutes = Math.floor(seconds / 60)

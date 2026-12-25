@@ -31,6 +31,8 @@ Webhook delivery states:
 - `dead_letter`
 - `disabled`
 
+No webhook is sent when an alert resolves. A delivery that is still being retried goes out even if the alert has resolved by then.
+
 Delivery is `disabled` when no webhook URL is configured. Alert creation, history, resolution, and acknowledgement continue to work in this mode.
 
 ## API

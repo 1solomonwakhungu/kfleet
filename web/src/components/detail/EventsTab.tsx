@@ -9,7 +9,7 @@ import styles from './EventsTab.module.css'
 
 function relativeTime(iso: string): string {
   const date = new Date(iso)
-  if (Number.isNaN(date.getTime()) || date.getTime() === 0) return '—'
+  if (Number.isNaN(date.getTime()) || date.getTime() <= 0) return '—'
   const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000))
   if (seconds < 60) return `${seconds}s ago`
   const minutes = Math.floor(seconds / 60)
@@ -32,7 +32,7 @@ export function EventsTab({ events, loading, error, search }: EventsTabProps) {
     () =>
       events
         .filter((event) =>
-          [event.reason, event.message, event.namespace, event.type].some((value) =>
+          [event.reason, event.message, event.namespace, event.type, event.involvedObject ?? ''].some((value) =>
             value.toLowerCase().includes(query),
           ),
         )
@@ -55,7 +55,7 @@ export function EventsTab({ events, loading, error, search }: EventsTabProps) {
         title={query ? 'No matching events' : 'No events found'}
         description={
           query
-            ? `No event reason, message, namespace, or type matches “${search.trim()}”.`
+            ? `No event reason, object, message, namespace, or type matches “${search.trim()}”.`
             : 'Kubernetes has not reported any events for this cluster.'
         }
       />
@@ -80,7 +80,7 @@ export function EventsTab({ events, loading, error, search }: EventsTabProps) {
         {sorted.map((event, index) => {
           const warning = event.type.toLowerCase() === 'warning'
           const date = new Date(event.lastTimestamp)
-          const validDate = !Number.isNaN(date.getTime()) && date.getTime() !== 0
+          const validDate = !Number.isNaN(date.getTime()) && date.getTime() > 0
 
           return (
             <li
@@ -102,7 +102,9 @@ export function EventsTab({ events, loading, error, search }: EventsTabProps) {
                   )}
                 </div>
                 <Text className={styles.message}>{event.message || 'No event message was provided.'}</Text>
-                <span className={`${resource.mono} ${resource.muted}`}>namespace/{event.namespace || 'default'}</span>
+                <span className={`${resource.mono} ${resource.muted}`}>
+                  {event.involvedObject ? `${event.involvedObject} in ` : ''}namespace/{event.namespace || 'default'}
+                </span>
               </div>
 
               <time
