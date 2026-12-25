@@ -42,25 +42,17 @@ type state struct {
 	Username      string `json:"username"`
 	Password      string `json:"password"`
 	Token         string `json:"token"`
-	// CreatedClusters are the clusters that cleanup may delete. It is nil in
-	// state files from versions that did not record it.
-	CreatedClusters []string `json:"createdClusters"`
+	// CreatedClusters are the clusters that cleanup may delete, with the ID of
+	// their node container, because a name can be used again. The ID is empty
+	// until kind has finished the cluster. State files from versions that did
+	// not record this have neither map nor list.
+	CreatedClusters map[string]string `json:"createdClusters"`
+	// InstalledOn are the clusters that quickstart installed kfleet on.
+	InstalledOn []string `json:"installedOn"`
 }
 
 func clusterName(i int) string {
 	return fmt.Sprintf("kfleet-%d", i)
-}
-
-func (s state) created(name string) bool {
-	if s.CreatedClusters != nil {
-		return slices.Contains(s.CreatedClusters, name)
-	}
-	for i := 1; i <= s.Clusters; i++ {
-		if name == clusterName(i) {
-			return true
-		}
-	}
-	return false
 }
 
 type commandRunner interface {
@@ -265,7 +257,10 @@ func (a app) quickstart(ctx context.Context, args []string) (err error) {
 		return errors.New("docker is installed but is not running")
 	}
 
-	previous, _ := a.readState()
+	previous, err := a.readState()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	if a.portInUse(*port) && !a.ownsPort(ctx, previous, *port) {
 		return fmt.Errorf("port %d is in use by another program; choose a different one with --port", *port)
 	}
@@ -324,12 +319,14 @@ func (a app) quickstart(ctx context.Context, args []string) (err error) {
 		Username:        *username,
 		Password:        password,
 		Token:           token,
-		CreatedClusters: []string{},
+		CreatedClusters: map[string]string{},
+		InstalledOn:     []string{},
 	}
-	for _, name := range existing {
-		if previous.created(name) {
-			current.CreatedClusters = append(current.CreatedClusters, name)
+	if previous.Clusters > 0 {
+		if err := a.identifyClusters(ctx, &previous, existing); err != nil {
+			return err
 		}
+		current.CreatedClusters, current.InstalledOn = previous.CreatedClusters, previous.InstalledOn
 	}
 	defer func() {
 		if err != nil {
@@ -338,21 +335,23 @@ func (a app) quickstart(ctx context.Context, args []string) (err error) {
 	}()
 	for i := 1; i <= *clusters; i++ {
 		name := clusterName(i)
+		// Creating a cluster takes long enough for another one to appear.
+		if existing, err = a.kindClusters(ctx); err != nil {
+			return err
+		}
 		if slices.Contains(existing, name) {
-			if current.created(name) {
+			id, created := current.CreatedClusters[name]
+			switch {
+			case created && id == "":
+				return fmt.Errorf("an earlier quickstart may not have finished %s; if you did not create it yourself, delete it with 'kind delete cluster --name %s'", name, name)
+			case created:
 				fmt.Fprintf(a.stdout, "%s already exists.\n", name)
-			} else {
+			default:
 				fmt.Fprintf(a.stdout, "%s already exists. 'kfleet cleanup' will uninstall kfleet from it and keep the cluster.\n", name)
 			}
 			continue
 		}
-		// Recorded first, so that cleanup also finds a half-made cluster.
-		current.CreatedClusters = append(current.CreatedClusters, name)
-		if err := a.writeState(current); err != nil {
-			return err
-		}
-		if err := a.runner.Run(ctx, "kind", "create", "cluster", "--name", name); err != nil {
-			a.deleteHalfMadeCluster(ctx, name)
+		if err := a.createCluster(ctx, &current, name); err != nil {
 			return err
 		}
 	}
@@ -361,6 +360,9 @@ func (a app) quickstart(ctx context.Context, args []string) (err error) {
 	}
 
 	fmt.Fprintln(a.stdout, "Installing the hub...")
+	if err := a.recordInstallation(&current, clusterName(1)); err != nil {
+		return err
+	}
 	if err := a.runner.Run(ctx, "helm", "upgrade", "--install", "kfleet-hub", hubChart,
 		"--version", chartVersion,
 		"--kube-context", "kind-kfleet-1",
@@ -410,6 +412,9 @@ func (a app) quickstart(ctx context.Context, args []string) (err error) {
 	for i := 1; i <= *clusters; i++ {
 		name := clusterName(i)
 		fmt.Fprintf(a.stdout, "Installing the agent on %s...\n", name)
+		if err := a.recordInstallation(&current, name); err != nil {
+			return err
+		}
 		agentValues, valuesErr := temporaryValues(map[string]any{
 			"hub":     map[string]any{"url": hubURL, "token": token},
 			"cluster": map[string]any{"name": name},
@@ -446,15 +451,87 @@ func (a app) kindClusters(ctx context.Context) ([]string, error) {
 	return strings.Fields(string(output)), nil
 }
 
-// deleteHalfMadeCluster also runs after Ctrl-C. A cluster that kind did not
-// finish is listed like any other, but nothing can be installed on it.
-func (a app) deleteHalfMadeCluster(ctx context.Context, name string) {
+// createCluster records the cluster before kind creates it, so that a killed
+// quickstart leaves a trace of it.
+func (a app) createCluster(ctx context.Context, current *state, name string) error {
+	current.CreatedClusters[name] = ""
+	if err := a.writeState(*current); err != nil {
+		return err
+	}
+	createErr := a.runner.Run(ctx, "kind", "create", "cluster", "--name", name)
+
+	// The rest also has to happen after Ctrl-C.
+	interrupted := ctx.Err() != nil
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
-	fmt.Fprintf(a.stdout, "Deleting the unfinished cluster %s...\n", name)
-	if output, err := a.runner.Output(ctx, "kind", "delete", "cluster", "--name", name); err != nil {
-		fmt.Fprintf(a.stderr, "%v %s\n", err, output)
+	if createErr == nil {
+		id, err := a.nodeID(ctx, name)
+		if err != nil {
+			return err
+		}
+		current.CreatedClusters[name] = id
+		return a.writeState(*current)
 	}
+	// kind removes a cluster it could not create, unless it was interrupted. Any
+	// other cluster with this name now is not from this run.
+	if interrupted {
+		fmt.Fprintf(a.stdout, "Deleting the unfinished cluster %s...\n", name)
+		if _, err := a.runner.Output(ctx, "kind", "delete", "cluster", "--name", name); err != nil {
+			fmt.Fprintln(a.stderr, err)
+			return createErr
+		}
+	}
+	delete(current.CreatedClusters, name)
+	return errors.Join(createErr, a.writeState(*current))
+}
+
+func (a app) recordInstallation(current *state, name string) error {
+	if slices.Contains(current.InstalledOn, name) {
+		return nil
+	}
+	current.InstalledOn = append(current.InstalledOn, name)
+	return a.writeState(*current)
+}
+
+// nodeID identifies a kind cluster, also among clusters with the same name.
+func (a app) nodeID(ctx context.Context, name string) (string, error) {
+	output, err := a.runner.Output(ctx, "docker", "inspect", "--format", "{{.Id}}", name+"-control-plane")
+	if err != nil {
+		return "", fmt.Errorf("identify the cluster %s: %w", name, err)
+	}
+	id := strings.TrimSpace(string(output))
+	if id == "" {
+		return "", fmt.Errorf("identify the cluster %s: docker reported no container ID", name)
+	}
+	return id, nil
+}
+
+// identifyClusters drops the clusters from the recorded ones that have been
+// replaced by another cluster with the same name.
+func (a app) identifyClusters(ctx context.Context, recorded *state, existing []string) error {
+	legacy := recorded.CreatedClusters == nil
+	if legacy {
+		recorded.CreatedClusters = map[string]string{}
+	}
+	for i := 1; i <= recorded.Clusters; i++ {
+		name := clusterName(i)
+		id, created := recorded.CreatedClusters[name]
+		if !slices.Contains(existing, name) || (!created && !legacy) || (created && id == "") {
+			continue
+		}
+		current, err := a.nodeID(ctx, name)
+		if err != nil {
+			return err
+		}
+		if legacy {
+			recorded.CreatedClusters[name] = current
+			recorded.InstalledOn = append(recorded.InstalledOn, name)
+		} else if current != id {
+			delete(recorded.CreatedClusters, name)
+			recorded.InstalledOn = slices.DeleteFunc(recorded.InstalledOn, func(installed string) bool { return installed == name })
+		}
+	}
+	return nil
 }
 
 // ownsPort reports whether an earlier quickstart is what answers on the port.
@@ -535,7 +612,7 @@ func (a app) connectAgents(ctx context.Context, port int, username, password str
 			lastErr = err
 		}
 		for _, cluster := range clusters.Clusters {
-			if cluster.Health != "" && cluster.Health != "unknown" {
+			if cluster.Health == "healthy" || cluster.Health == "degraded" {
 				delete(waiting, cluster.Name)
 			}
 		}
@@ -615,6 +692,9 @@ func (a app) cleanup(ctx context.Context, args []string) error {
 		return fmt.Errorf("nothing was removed, because the kind clusters could not be listed: %w", err)
 	}
 	current, err := a.readState()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	if err != nil {
 		fmt.Fprintln(a.stdout, "No kfleet quickstart is recorded, so nothing was removed.")
 		for _, name := range existing {
@@ -629,47 +709,72 @@ func (a app) cleanup(ctx context.Context, args []string) error {
 		clusters = current.Clusters
 	}
 
+	if err := a.identifyClusters(ctx, &current, existing); err != nil {
+		return fmt.Errorf("nothing was removed: %w", err)
+	}
+
 	fmt.Fprintln(a.stdout, "Cleaning up kfleet...")
 	stopProcess(current.PortForwardID)
 	stopLegacyPortForward()
 	var failures []error
 	for i := 1; i <= clusters; i++ {
 		name := clusterName(i)
-		if !slices.Contains(existing, name) {
+		id, created := current.CreatedClusters[name]
+		installed := slices.Contains(current.InstalledOn, name)
+		switch {
+		case !created && !installed:
 			continue
-		}
-		if !current.created(name) {
-			_, _ = a.runner.Output(ctx, "helm", "uninstall", "kfleet-agent", "--kube-context", "kind-"+name)
-			_, _ = a.runner.Output(ctx, "helm", "uninstall", "kfleet-hub", "--kube-context", "kind-"+name)
+		case !slices.Contains(existing, name):
+			fmt.Fprintf(a.stdout, "%s no longer exists in this Docker context.\n", name)
+		case created && id == "":
+			fmt.Fprintf(a.stdout, "Kept %s, because quickstart did not finish creating it. If you did not create it yourself, delete it with 'kind delete cluster --name %s'.\n", name, name)
+		case created:
+			if _, err := a.runner.Output(ctx, "kind", "delete", "cluster", "--name", name); err != nil {
+				failures = append(failures, fmt.Errorf("delete %s: %w", name, err))
+				continue
+			}
+			fmt.Fprintf(a.stdout, "Deleted %s.\n", name)
+		default:
+			if err := a.uninstall(ctx, name); err != nil {
+				failures = append(failures, fmt.Errorf("uninstall kfleet from %s: %w", name, err))
+				continue
+			}
 			fmt.Fprintf(a.stdout, "Uninstalled kfleet from %s and kept the cluster, because quickstart did not create it.\n", name)
-			continue
 		}
-		if _, err := a.runner.Output(ctx, "kind", "delete", "cluster", "--name", name); err != nil {
-			failures = append(failures, fmt.Errorf("delete %s: %w", name, err))
-			continue
+		delete(current.CreatedClusters, name)
+		current.InstalledOn = slices.DeleteFunc(current.InstalledOn, func(installed string) bool { return installed == name })
+		if err := a.writeState(current); err != nil {
+			return err
 		}
-		fmt.Fprintf(a.stdout, "Deleted %s.\n", name)
 	}
 	if len(failures) > 0 {
 		return fmt.Errorf("cleanup is not complete, run it again: %w", errors.Join(failures...))
 	}
-	remaining := []string{}
+	var remaining []string
 	for i := clusters + 1; i <= current.Clusters; i++ {
-		if name := clusterName(i); current.created(name) && slices.Contains(existing, name) {
+		name := clusterName(i)
+		if _, created := current.CreatedClusters[name]; created || slices.Contains(current.InstalledOn, name) {
 			remaining = append(remaining, name)
 		}
 	}
 	if len(remaining) > 0 {
-		current.CreatedClusters = remaining
-		if err := a.writeState(current); err != nil {
-			return err
-		}
-		fmt.Fprintf(a.stdout, "Kept %s. Run 'kfleet cleanup' to delete the rest.\n", strings.Join(remaining, ", "))
+		fmt.Fprintf(a.stdout, "Kept %s. Run 'kfleet cleanup' to clean up the rest.\n", strings.Join(remaining, ", "))
 		return nil
 	}
 	_ = os.Remove(a.statePath)
 	_ = os.Remove("/tmp/kfleet-quickstart-cookie.txt")
 	fmt.Fprintln(a.stdout, "Cleanup complete.")
+	return nil
+}
+
+// uninstall treats a release that is not there as uninstalled.
+func (a app) uninstall(ctx context.Context, cluster string) error {
+	for _, release := range []string{"kfleet-agent", "kfleet-hub"} {
+		_, err := a.runner.Output(ctx, "helm", "uninstall", release, "--kube-context", "kind-"+cluster)
+		if err != nil && !strings.Contains(err.Error(), "release: not found") {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -724,7 +829,7 @@ func (a app) readState() (state, error) {
 	}
 	var result state
 	if err := json.Unmarshal(data, &result); err != nil {
-		return state{}, fmt.Errorf("read quickstart state: %w", err)
+		return state{}, fmt.Errorf("read quickstart state in %s: %w", a.statePath, err)
 	}
 	return result, nil
 }

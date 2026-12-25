@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -76,6 +77,8 @@ type quickstartHub struct {
 	mu       sync.Mutex
 	clusters []string
 	approved map[string]bool
+	// health is what an approved cluster reports; healthy when empty.
+	health string
 }
 
 func (h *quickstartHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -89,7 +92,7 @@ func (h *quickstartHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			health := "unknown"
 			if h.approved[name] {
-				health = "healthy"
+				health = cmp.Or(h.health, "healthy")
 			}
 			clusters = append(clusters, map[string]any{"id": "id-" + name, "name": name, "health": health})
 		}
@@ -150,6 +153,19 @@ func TestQuickstartApprovesTheAgentsItInstalled(t *testing.T) {
 	}
 }
 
+// The hub refuses an agent that restarted, and then shows its cluster as
+// unreachable. Quickstart said it was ready.
+func TestQuickstartIsNotReadyWithAnUnreachableCluster(t *testing.T) {
+	hub := healthyHub("kfleet-1")
+	hub.health = "unreachable"
+	a, port := quickstartApp(t, &machine{}, hub)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if err := a.run(ctx, quickstartArgs(1, port)); err == nil {
+		t.Fatal("quickstart reported success")
+	}
+}
+
 // installedRunner behaves like a machine that already has a quickstart.
 type installedRunner struct {
 	fakeRunner
@@ -161,6 +177,8 @@ func (r *installedRunner) Output(ctx context.Context, name string, args ...strin
 	switch {
 	case name == "kind" && slices.Equal(args, []string{"get", "clusters"}):
 		return []byte("kfleet-1\nkfleet-2\nkfleet-3\n"), nil
+	case name == "docker" && args[0] == "inspect":
+		return []byte("container-id\n"), nil
 	case name == "docker" && args[0] == "network":
 		return []byte("172.18.0.1\n"), nil
 	case name == "helm" && args[0] == "status" && !r.agentInstalled:
