@@ -102,6 +102,13 @@ func TestChartsRefuseTextWhereASwitchIsExpected(t *testing.T) {
 	}
 }
 
+func TestHubRendersWithoutTLSSettings(t *testing.T) {
+	output, err := helm(t, "template", "kfleet-hub", "kfleet-hub", "--set", "registration.token=t,ingress.tls=null")
+	if err != nil {
+		t.Error(output)
+	}
+}
+
 // Kubernetes keeps a key that disappears from stringData, so credentials that
 // were moved to an existing Secret would stay in the old one.
 func TestHubSecretClearsCredentialsThatMoved(t *testing.T) {
