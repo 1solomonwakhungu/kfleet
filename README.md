@@ -166,7 +166,7 @@ brew install --cask 1solomonwakhungu/tap/kfleet
 kfleet quickstart
 ```
 
-This creates three `kind` clusters (`kfleet-1..3`), installs the released hub and agents via OCI Helm charts, starts a port-forward, and prints your local URL and generated admin credentials.
+This creates three `kind` clusters (`kfleet-1..3`), installs the released hub and agents via OCI Helm charts, approves those agents, starts a port-forward, and prints your local URL and generated admin credentials.
 
 ```bash
 kfleet quickstart --clusters 2 --port 9090     # customize cluster count or port
@@ -174,7 +174,7 @@ kfleet status                                  # check hub readiness
 kfleet open                                    # open the UI in your browser
 kfleet mcp-config --client claude-code         # print MCP setup for Claude, Cursor, or Codex
 kfleet mcp                                     # run the read-only stdio MCP server
-kfleet cleanup                                 # tear down all clusters and port-forward
+kfleet cleanup                                 # delete the clusters quickstart created
 ```
 
 From a source checkout, `./hack/quickstart.sh` builds images from your working tree and runs the same local stack.
