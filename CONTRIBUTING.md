@@ -60,7 +60,8 @@ cd web
 npm ci
 npm run test:run
 npx tsc --noEmit
-npm run build
+cd ..
+make web-build
 ```
 
 For changes in `landing-page/`, run `npm ci`, `npm run lint`, and `npm run build` there. CI also lints the Helm charts and runs `govulncheck ./...`.
