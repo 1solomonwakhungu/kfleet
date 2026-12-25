@@ -12,11 +12,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -77,8 +79,10 @@ func (r execRunner) Output(ctx context.Context, name string, args ...string) ([]
 
 func (r execRunner) Start(ctx context.Context, name string, args ...string) (int, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Stdout = io.Discard
-	cmd.Stderr = io.Discard
+	// The process keeps running after this command exits. Output left unset
+	// goes to the null device; any other writer is a pipe that breaks with this
+	// process. A separate session keeps Ctrl-C and a closed terminal away.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return 0, fmt.Errorf("start %s: %w", name, err)
 	}
@@ -124,6 +128,13 @@ func (a app) run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		a.usage()
 		return nil
+	}
+	if len(args) == 2 && (args[1] == "-h" || args[1] == "--help") {
+		switch args[0] {
+		case "status", "open", "version":
+			a.usage()
+			return nil
+		}
 	}
 	switch args[0] {
 	case "quickstart":
@@ -198,6 +209,9 @@ func (a app) quickstart(ctx context.Context, args []string) error {
 	releaseVersion := flags.String("version", defaultReleaseVersion(), "kfleet release version")
 	username := flags.String("username", envString("KFLEET_ADMIN_USERNAME", "admin"), "admin username")
 	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
 		return err
 	}
 	if flags.NArg() != 0 {
@@ -266,6 +280,13 @@ func (a app) quickstart(ctx context.Context, args []string) error {
 		return err
 	}
 	existing := "\n" + string(existingOutput) + "\n"
+	if previous.Port != 0 && previous.Port != *port && strings.Contains(existing, "\nkfleet-1\n") {
+		// The agents reach the hub through this port, and the hub does not let a
+		// restarted agent register its cluster again.
+		if _, statusErr := a.runner.Output(ctx, "helm", "status", "kfleet-agent", "--kube-context", "kind-kfleet-1"); statusErr == nil {
+			return fmt.Errorf("kfleet is already installed on port %d; to change the port, run 'kfleet cleanup' and then quickstart again", previous.Port)
+		}
+	}
 	for i := 1; i <= *clusters; i++ {
 		name := fmt.Sprintf("kfleet-%d", i)
 		if strings.Contains(existing, "\n"+name+"\n") {
@@ -315,7 +336,8 @@ func (a app) quickstart(ctx context.Context, args []string) error {
 			stopProcess(pid)
 		}
 	}()
-	current := state{Clusters: *clusters, Port: *port, PortForwardID: pid, Username: *username, Password: password, Token: token}
+	// Cleanup removes this many clusters, so count those from an earlier run.
+	current := state{Clusters: max(*clusters, previous.Clusters), Port: *port, PortForwardID: pid, Username: *username, Password: password, Token: token}
 	if err := a.writeState(current); err != nil {
 		stopProcess(pid)
 		return err
@@ -346,7 +368,7 @@ func (a app) quickstart(ctx context.Context, args []string) error {
 		}
 		_ = os.Remove(agentValues)
 	}
-	if err := a.waitForAgents(ctx, *port, *username, password, *clusters); err != nil {
+	if err := a.connectAgents(ctx, *port, *username, password, *clusters); err != nil {
 		return err
 	}
 	keepPortForward = true
@@ -355,47 +377,62 @@ func (a app) quickstart(ctx context.Context, args []string) error {
 	return nil
 }
 
-func (a app) waitForAgents(ctx context.Context, port int, username, password string, expected int) error {
+// connectAgents waits for the quickstart agents to register, approves them, and
+// waits until every cluster has reported, so that the dashboard has data when
+// quickstart says it is ready.
+func (a app) connectAgents(ctx context.Context, port int, username, password string, expected int) error {
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return err
 	}
 	client := *a.http
 	client.Jar = jar
+	hubURL := fmt.Sprintf("http://localhost:%d", port)
 	loginBody, err := json.Marshal(map[string]string{"username": username, "password": password})
 	if err != nil {
 		return err
 	}
-	loginRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("http://localhost:%d/api/v1/auth/login", port), bytes.NewReader(loginBody))
-	if err != nil {
-		return err
-	}
-	loginRequest.Header.Set("Content-Type", "application/json")
-	loginResponse, err := client.Do(loginRequest)
-	if err != nil {
+	if err := hubRequest(ctx, &client, http.MethodPost, hubURL+"/api/v1/auth/login", loginBody, nil); err != nil {
 		return fmt.Errorf("log in to the hub: %w", err)
 	}
-	_ = loginResponse.Body.Close()
-	if loginResponse.StatusCode != http.StatusOK {
-		return fmt.Errorf("log in to the hub: HTTP %d", loginResponse.StatusCode)
+
+	waiting := make(map[string]bool, expected)
+	for i := 1; i <= expected; i++ {
+		waiting[fmt.Sprintf("kfleet-%d", i)] = true
+	}
+	type clusterList struct {
+		Clusters []struct {
+			ID     string `json:"id"`
+			Name   string `json:"name"`
+			Health string `json:"health"`
+		} `json:"clusters"`
 	}
 
-	fmt.Fprintln(a.stdout, "Waiting for agents to register...")
+	fmt.Fprintln(a.stdout, "Waiting for the agents to connect...")
+	var lastErr error
 	for attempt := 0; attempt < 60; attempt++ {
-		request, requestErr := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://localhost:%d/api/v1/clusters", port), nil)
-		if requestErr != nil {
-			return requestErr
+		var pending, clusters clusterList
+		lastErr = hubRequest(ctx, &client, http.MethodGet, hubURL+"/api/v1/agents/pending", nil, &pending)
+		for _, cluster := range pending.Clusters {
+			if !waiting[cluster.Name] {
+				continue
+			}
+			if err := hubRequest(ctx, &client, http.MethodPost, hubURL+"/api/v1/agents/"+url.PathEscape(cluster.ID)+"/approve", nil, nil); err != nil {
+				lastErr = fmt.Errorf("approve the agent of %s: %w", cluster.Name, err)
+				continue
+			}
+			fmt.Fprintf(a.stdout, "Approved the agent of %s.\n", cluster.Name)
 		}
-		response, responseErr := client.Do(request)
-		if responseErr == nil {
-			var result struct {
-				Clusters []json.RawMessage `json:"clusters"`
+		if err := hubRequest(ctx, &client, http.MethodGet, hubURL+"/api/v1/clusters", nil, &clusters); err != nil {
+			lastErr = err
+		}
+		for _, cluster := range clusters.Clusters {
+			if cluster.Health != "" && cluster.Health != "unknown" {
+				delete(waiting, cluster.Name)
 			}
-			decodeErr := json.NewDecoder(response.Body).Decode(&result)
-			_ = response.Body.Close()
-			if response.StatusCode == http.StatusOK && decodeErr == nil && len(result.Clusters) >= expected {
-				return nil
-			}
+		}
+		if len(waiting) == 0 {
+			return nil
 		}
 		select {
 		case <-ctx.Done():
@@ -403,7 +440,39 @@ func (a app) waitForAgents(ctx context.Context, port int, username, password str
 		case <-time.After(2 * time.Second):
 		}
 	}
-	return fmt.Errorf("%d agents did not register within 2 minutes", expected)
+	missing := make([]string, 0, len(waiting))
+	for name := range waiting {
+		missing = append(missing, name)
+	}
+	sort.Strings(missing)
+	message := fmt.Sprintf("no report from %s within 2 minutes; check 'kubectl --context kind-%s logs deploy/kfleet-agent'", strings.Join(missing, ", "), missing[0])
+	if lastErr != nil {
+		return fmt.Errorf("%s: %w", message, lastErr)
+	}
+	return errors.New(message)
+}
+
+func hubRequest(ctx context.Context, client *http.Client, method, endpoint string, body []byte, target any) error {
+	request, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	if method != http.MethodGet {
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-Kfleet-CSRF", "1")
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("HTTP %d", response.StatusCode)
+	}
+	if target == nil {
+		return nil
+	}
+	return json.NewDecoder(response.Body).Decode(target)
 }
 
 func (a app) waitForHub(ctx context.Context, port int) error {
@@ -434,6 +503,9 @@ func (a app) cleanup(ctx context.Context, args []string) error {
 	flags.SetOutput(a.stderr)
 	configuredClusters := flags.Int("clusters", envInt("KFLEET_CLUSTERS", 0), "number of kind clusters")
 	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
 		return err
 	}
 	if flags.NArg() != 0 {

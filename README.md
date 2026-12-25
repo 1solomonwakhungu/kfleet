@@ -166,7 +166,7 @@ brew install --cask 1solomonwakhungu/tap/kfleet
 kfleet quickstart
 ```
 
-This creates three `kind` clusters (`kfleet-1..3`), installs the released hub and agents via OCI Helm charts, starts a port-forward, and prints your local URL and generated admin credentials.
+This creates three `kind` clusters (`kfleet-1..3`), installs the released hub and agents via OCI Helm charts, approves those agents, starts a port-forward, and prints your local URL and generated admin credentials.
 
 ```bash
 kfleet quickstart --clusters 2 --port 9090     # customize cluster count or port
