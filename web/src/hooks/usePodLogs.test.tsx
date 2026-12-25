@@ -169,6 +169,28 @@ describe('usePodLogs', () => {
     expect(result.current.error).toMatch(/reconnecting/i);
   });
 
+  it('does not repeat lines the hub replays after a reconnect', async () => {
+    const eventSource = installFakeEventSource();
+    const { result } = renderHook(() => usePodLogs(options));
+    const source = eventSource.instances[0];
+    act(() => {
+      source.emitOpen();
+      source.emitMessage('alpha');
+      source.emitMessage('bravo');
+    });
+
+    act(() => source.emitTransientError());
+    expect(result.current.lines).toEqual(['alpha', 'bravo']);
+
+    act(() => {
+      source.emitOpen();
+      source.emitMessage('alpha');
+      source.emitMessage('bravo');
+      source.emitMessage('charlie');
+    });
+    expect(result.current.lines).toEqual(['alpha', 'bravo', 'charlie']);
+  });
+
   it('opens a new stream when the caller retries', async () => {
     const eventSource = installFakeEventSource();
     vi.stubGlobal(

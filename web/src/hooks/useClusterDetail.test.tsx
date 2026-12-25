@@ -4,7 +4,8 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from '@/lib/api';
 import type { ClusterStatus } from '@/types/cluster';
-import { useClusterDetail } from './useClusterDetail';
+import type { PodInfo } from '@/types/resources';
+import { DETAIL_REFRESH_INTERVAL_MS, useClusterDetail } from './useClusterDetail';
 
 const status: ClusterStatus = {
   cluster: {
@@ -183,6 +184,90 @@ describe('useClusterDetail', () => {
 
     await act(async () => {
       secondStatus.resolve(status);
+    });
+  });
+
+  describe('while the page stays open', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const settle = () => act(async () => vi.advanceTimersByTimeAsync(0));
+    const nextRefresh = () => act(async () => vi.advanceTimersByTimeAsync(DETAIL_REFRESH_INTERVAL_MS));
+    const crashing: PodInfo = {
+      name: 'api-1',
+      namespace: 'shop',
+      phase: 'CrashLoopBackOff',
+      nodeName: 'node-1',
+      restartCount: 9,
+      ready: false,
+      startTime: '2026-07-19T10:00:00Z',
+    };
+
+    it('picks up a health change and new pod states', async () => {
+      const { result } = renderDetailHook();
+      await settle();
+      expect(result.current.cluster?.health).toBe('healthy');
+
+      vi.mocked(api.getClusterStatus).mockResolvedValue({
+        ...status,
+        cluster: { ...status.cluster, health: 'degraded', lastHeartbeat: '2026-07-19T12:01:00Z' },
+      });
+      vi.mocked(api.getPods).mockResolvedValue([crashing]);
+      await nextRefresh();
+
+      expect(result.current.cluster?.health).toBe('degraded');
+      expect(result.current.cluster?.lastHeartbeat).toBe('2026-07-19T12:01:00Z');
+      expect(result.current.pods.data).toEqual([crashing]);
+    });
+
+    it('keeps the current data on screen while a refresh is in flight', async () => {
+      vi.mocked(api.getPods).mockResolvedValue([crashing]);
+      const { result } = renderDetailHook();
+      await settle();
+
+      vi.mocked(api.getClusterStatus).mockReturnValue(deferred<ClusterStatus>().promise);
+      vi.mocked(api.getPods).mockReturnValue(deferred<PodInfo[]>().promise);
+      await nextRefresh();
+
+      expect(api.getClusterStatus).toHaveBeenCalledTimes(2);
+      expect(result.current.loading).toBe(false);
+      expect(result.current.pods).toEqual({ data: [crashing], loading: false, error: null });
+    });
+
+    it('reports a hub that stops answering and recovers when it returns', async () => {
+      const { result } = renderDetailHook();
+      await settle();
+
+      vi.mocked(api.getClusterStatus).mockRejectedValue(new Error('network unavailable'));
+      await nextRefresh();
+      expect(result.current.statusError).toBe('network unavailable');
+      expect(result.current.cluster?.name).toBe('Cluster A');
+
+      vi.mocked(api.getClusterStatus).mockResolvedValue(status);
+      await nextRefresh();
+      expect(result.current.statusError).toBeNull();
+    });
+
+    it('drops a cluster that was removed from the hub', async () => {
+      const { result } = renderDetailHook();
+      await settle();
+      vi.mocked(api.getClusterStatus).mockRejectedValue(new ApiError(404, 'cluster not found'));
+      await nextRefresh();
+      expect(result.current.cluster).toBeNull();
+      expect(result.current.statusNotFound).toBe(true);
+    });
+
+    it('stops refreshing after the page is closed', async () => {
+      const { unmount } = renderDetailHook();
+      await settle();
+      unmount();
+      await nextRefresh();
+      expect(api.getClusterStatus).toHaveBeenCalledTimes(1);
     });
   });
 });

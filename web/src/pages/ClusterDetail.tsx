@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Breadcrumbs, Button, Flash, Heading, UnderlineNav } from '@primer/react'
 import { Blankslate } from '@primer/react/experimental'
@@ -109,7 +109,7 @@ export default function ClusterDetail() {
     [updateParams],
   )
 
-  const logsPod = useMemo(() => {
+  const listedLogsPod = useMemo(() => {
     if (!podParam) return undefined
     // The pod param encodes "namespace/name" so duplicate pod names across
     // namespaces resolve to the pod actually selected. Plain names (older
@@ -123,6 +123,15 @@ export default function ClusterDetail() {
     const named = detail.pods.data.filter((pod) => pod.name === podParam)
     return named.find((pod) => pod.namespace === detail.namespace) ?? named[0]
   }, [podParam, detail.pods.data, detail.namespace])
+
+  // Pods come and go between refreshes. Keep showing the log lines of the pod
+  // the user opened even after it drops out of the list.
+  const openedLogsPod = useRef<{ param: string; pod: PodInfo } | null>(null)
+  useEffect(() => {
+    if (podParam && listedLogsPod) openedLogsPod.current = { param: podParam, pod: listedLogsPod }
+  }, [podParam, listedLogsPod])
+  const logsPod =
+    listedLogsPod ?? (openedLogsPod.current?.param === podParam ? openedLogsPod.current?.pod : undefined)
 
   const namespaceFilteredPods = useMemo(
     () => (detail.namespace ? detail.pods.data.filter((p) => p.namespace === detail.namespace) : detail.pods.data),
@@ -355,15 +364,23 @@ export default function ClusterDetail() {
             />
           )}
           {tab === 'logs' && (
-            <LogsTab clusterId={id} pods={detail.pods.data} selectedPod={logsPod} onSelectPod={selectLogsPod} />
+            <LogsTab
+              clusterId={id}
+              pods={detail.pods.data}
+              selectedPod={logsPod}
+              missingPod={podParam && !logsPod && !detail.pods.loading && !detail.pods.error ? podParam : undefined}
+              onSelectPod={selectLogsPod}
+            />
           )}
           {tab === 'timeline' && <OperationalTimeline clusterId={id} />}
         </div>
       </section>
 
-      <section className={styles.danger}>
-        <RemoveClusterCard clusterId={id} clusterName={detail.cluster?.name ?? id} />
-      </section>
+      {!detail.statusNotFound && (
+        <section className={styles.danger}>
+          <RemoveClusterCard clusterId={id} clusterName={detail.cluster?.name ?? id} />
+        </section>
+      )}
     </main>
   )
 }

@@ -54,10 +54,12 @@ interface LogsTabProps {
   clusterId: string
   pods: PodInfo[]
   selectedPod?: PodInfo
+  /** "namespace/name" of a linked pod that the cluster no longer reports. */
+  missingPod?: string
   onSelectPod: (pod: PodInfo | undefined) => void
 }
 
-export function LogsTab({ clusterId, pods, selectedPod, onSelectPod }: LogsTabProps) {
+export function LogsTab({ clusterId, pods, selectedPod, missingPod, onSelectPod }: LogsTabProps) {
   const [autoScroll, setAutoScroll] = useState(true)
   const [wrapLines, setWrapLines] = useState(true)
   const [previous, setPrevious] = useState(false)
@@ -371,8 +373,12 @@ export function LogsTab({ clusterId, pods, selectedPod, onSelectPod }: LogsTabPr
           {!selectedPod ? (
             <LogPlaceholder
               icon={<TerminalIcon size={24} />}
-              title="Select a pod"
-              description="Choose a pod above to open its live log stream."
+              title={missingPod ? 'Pod not found' : 'Select a pod'}
+              description={
+                missingPod
+                  ? `${missingPod} is not in the latest snapshot of this cluster. Choose another pod above.`
+                  : 'Choose a pod above to open its live log stream.'
+              }
             />
           ) : lines.length === 0 ? (
             <LogPlaceholder

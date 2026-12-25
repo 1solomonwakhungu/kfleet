@@ -238,7 +238,8 @@ function formatCount(value: number): string {
 function formatTimestamp(value: string | undefined): TimestampValue | null {
   if (!value) return null;
   const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
+  // The hub reports the year 1 for something that never happened.
+  if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= 0) return null;
 
   return {
     relative: timeAgo(value),

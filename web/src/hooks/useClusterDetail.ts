@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '@/lib/api';
 import type { Cluster, ClusterNode } from '@/types/cluster';
 import type { PodInfo, ServiceInfo, DeploymentInfo, EventInfo } from '@/types/resources';
+
+// Agents send a full snapshot every 30 seconds by default.
+export const DETAIL_REFRESH_INTERVAL_MS = 10_000;
 
 interface ResourceState<T> {
   data: T;
@@ -53,14 +56,18 @@ export function useClusterDetail(clusterId: string | undefined) {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(
-    async (signal: AbortSignal) => {
+    // A background refresh leaves the current data on screen until the new
+    // data arrives, so the page does not flash its loading state.
+    async (signal: AbortSignal, background: boolean) => {
       if (!clusterId) {
         setLoading(false);
         return;
       }
-      setLoading(true);
-      setStatusError(null);
-      setStatusNotFound(false);
+      if (!background) {
+        setLoading(true);
+        setStatusError(null);
+        setStatusNotFound(false);
+      }
 
       try {
         const status = await api.getClusterStatus(clusterId, signal);
@@ -68,11 +75,17 @@ export function useClusterDetail(clusterId: string | undefined) {
         setCluster(status.cluster);
         setNodes(status.nodes);
         setStatusError(null);
+        setStatusNotFound(false);
       } catch (err) {
         if (signal.aborted) return;
         if (!isAbortError(err)) {
           setStatusError(errorMessage(err));
-          setStatusNotFound(err instanceof ApiError && err.status === 404);
+          const notFound = err instanceof ApiError && err.status === 404;
+          setStatusNotFound(notFound);
+          if (notFound) {
+            setCluster(null);
+            setNodes([]);
+          }
         }
       } finally {
         if (!signal.aborted) setLoading(false);
@@ -82,17 +95,18 @@ export function useClusterDetail(clusterId: string | undefined) {
 
       async function fetchResource<T>(
         fn: (id: string, ns: string | undefined, signal: AbortSignal) => Promise<T>,
-        set: (state: ResourceState<T>) => void,
+        set: Dispatch<SetStateAction<ResourceState<T>>>,
         fallback: T,
       ) {
-        set({ data: fallback, loading: true, error: null });
+        if (!background) set({ data: fallback, loading: true, error: null });
         try {
           const data = await fn(clusterId as string, namespace, signal);
           if (signal.aborted) return;
           set({ data, loading: false, error: null });
         } catch (err) {
           if (signal.aborted) return;
-          set({ data: fallback, loading: false, error: isAbortError(err) ? null : errorMessage(err) });
+          const error = isAbortError(err) ? null : errorMessage(err);
+          set((current) => ({ data: background ? current.data : fallback, loading: false, error }));
         }
       }
 
@@ -116,8 +130,20 @@ export function useClusterDetail(clusterId: string | undefined) {
 
   useEffect(() => {
     const controller = new AbortController();
-    load(controller.signal);
-    return () => controller.abort();
+    let timer: number | undefined;
+    // Each refresh is scheduled after the previous one finishes, so a slow hub
+    // never has more than one in flight.
+    const run = async (background: boolean) => {
+      await load(controller.signal, background);
+      if (!controller.signal.aborted) {
+        timer = window.setTimeout(() => void run(true), DETAIL_REFRESH_INTERVAL_MS);
+      }
+    };
+    void run(false);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
   }, [load]);
 
   const derivedNamespaces =
