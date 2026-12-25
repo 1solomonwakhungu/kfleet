@@ -76,6 +76,11 @@ func TestCredentialsStayWithTheHubOnRedirect(t *testing.T) {
 					if err == nil || !strings.Contains(err.Error(), target.target) {
 						t.Errorf("error = %v, want it to name %s", err, target.target)
 					}
+					// Suggesting an unencrypted address would be bad advice.
+					suggest := target.name != "from HTTPS to HTTP"
+					if err != nil && strings.Contains(err.Error(), "set KFLEET_HUB_URL") != suggest {
+						t.Errorf("error = %v, want it to suggest KFLEET_HUB_URL: %t", err, suggest)
+					}
 					if err != nil && (strings.Contains(err.Error(), hubPassword) || strings.Contains(err.Error(), "session-secret")) {
 						t.Errorf("error contains a credential: %v", err)
 					}
