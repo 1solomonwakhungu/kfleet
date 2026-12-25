@@ -182,8 +182,9 @@ to distinguish them.
   settings that are new in the hub chart.
 - **Roll back without a restore if you can.** The migrations only add to the
   database, so the previous version starts on the upgraded data. Restoring the
-  backup also restores the agent tokens of that moment. An agent that missed a
-  heartbeat since then has a newer token, and the hub refuses it with `409`.
+  backup also restores the agent tokens of that moment. An agent from 0.5.0 or
+  earlier gets a new token whenever it misses a heartbeat. If that happened since
+  the backup, the hub refuses it with `409`.
   Making the backup can already cause that, because it stops the hub. Remove
   each refused cluster in the hub and approve its agent again.
 - **Agents from 0.1.x** cannot reconnect once the hub has been away for a
@@ -199,11 +200,7 @@ to distinguish them.
   kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=0
   # Remove the cluster on its page in the hub, or DELETE /api/v1/clusters/{id}.
   # Then run your usual helm upgrade --install command with the new --version.
-  # With Helm 4, add --force-conflicts.
   ```
-
-  Helm 4 needs the flag because `kubectl scale` made kubectl the owner of the
-  replica count. Without it the upgrade fails and the agent stays stopped.
 
   The cluster gets a new ID. Its earlier alerts and timeline entries stay under
   the old one. A restarted agent pod or node needs the same steps.
