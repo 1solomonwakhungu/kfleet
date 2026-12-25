@@ -49,6 +49,24 @@ registration forever.
 | `KFLEET_HUB_CA` | unset | PEM-encoded CA bundle (one or more certificates) used to verify the hub's TLS certificate. Unset means system roots, which is correct for publicly trusted certificates. Must contain at least one valid PEM certificate. |
 | `KUBECONFIG` | inherited | Kubernetes credentials for the in-cluster or kubeconfig-based collector. |
 
+#### Agents behind a proxy
+
+The agent honors `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY`, also for the log
+WebSocket. The chart has no value for them, so set them on the Deployment after
+the first install:
+
+```bash
+kubectl -n kfleet-system set env deploy/kfleet-agent \
+  HTTP_PROXY=http://proxy.example.com:3128 \
+  HTTPS_PROXY=http://proxy.example.com:3128 \
+  'NO_PROXY=$(KUBERNETES_SERVICE_HOST)'
+```
+
+`$(KUBERNETES_SERVICE_HOST)` is the address of the cluster's own API server.
+Without it, the agent reads its cluster through the proxy too. `helm upgrade`
+keeps the variables. An agent that has already registered needs the steps under
+[Upgrades](#upgrades), because this restarts its pod.
+
 ### MCP server (`cmd/mcp`, or `cmd/hub mcp`)
 
 | Variable | Default | Meaning |
@@ -153,9 +171,17 @@ to distinguish them.
   tenant/security-context columns — and seeds the two default alert rules.
   Existing cluster and agent records stay in place. There is no separate
   migration step to run; upgrade is a normal `helm upgrade` (or binary
-  replacement) followed by a hub restart. Roll back by restoring the backup
-  taken before the upgrade, because authentication data lives in the same
-  database.
+  replacement) followed by a hub restart. After skipping versions, use
+  `--reset-then-reuse-values` instead of `--reuse-values`, which leaves out
+  settings that are new in the chart.
+- **Roll back without a restore if you can.** The migrations only add to the
+  database, so the previous version starts on the upgraded data. Restoring the
+  backup also restores the agent tokens of that moment. An agent that missed a
+  heartbeat since then has a newer token, and the hub refuses it with `409`.
+  Making the backup can already cause that, because it stops the hub. Remove
+  each refused cluster in the hub and approve its agent again.
+- **Agents from 0.1.x** cannot reconnect once the hub has been away for a
+  heartbeat (15 seconds). Upgrade them together with the hub.
 - **Re-register each agent when you upgrade it.** The agent keeps its token in
   memory, so the hub refuses the new pod with `409` as long as the cluster is
   still registered (see
