@@ -242,7 +242,7 @@ kfleet mcp-config --client cursor --demo             # prints Cursor mcpServers 
 kfleet mcp-config --client claude-desktop --demo     # prints Claude Desktop mcpServers JSON
 ```
 
-Pass `--hub-url https://kfleet.example.com` for your own hub (when omitted, `kfleet mcp-config` automatically picks up a running `kfleet quickstart` hub or defaults to `http://127.0.0.1:8080`), `--tenant <id>` to export `KFLEET_TENANT_ID`, and `--format json|command|toml` to override the output format (`codex` supports `command` and `toml`).
+Pass `--hub-url https://kfleet.example.com` for your own hub (when omitted, `kfleet mcp-config` automatically picks up a running `kfleet quickstart` hub or defaults to port 8080 on this machine), `--tenant <id>` to export `KFLEET_TENANT_ID`, and `--format json|command|toml` to override the output format (`codex` supports `command` and `toml`).
 
 Or configure your MCP client manually:
 
