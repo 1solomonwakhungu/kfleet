@@ -149,6 +149,20 @@ func (s *sqliteStore) UpsertAlertRule(ctx context.Context, rule types.AlertRule)
 	return nil
 }
 
+func (s *sqliteStore) LastAlertTriggeredAt(ctx context.Context, tenantID, dedupeKey string) (time.Time, error) {
+	var triggeredAt time.Time
+	err := s.db.QueryRowContext(ctx, `
+		SELECT triggered_at
+		FROM alerts
+		WHERE tenant_id = ? AND dedupe_key = ?
+		ORDER BY triggered_at DESC
+		LIMIT 1`, normalizeTenantID(tenantID), dedupeKey).Scan(&triggeredAt)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, fmt.Errorf("read last alert: %w", err)
+	}
+	return triggeredAt, nil
+}
+
 func (s *sqliteStore) CreateAlertIfDue(
 	ctx context.Context,
 	alert types.Alert,

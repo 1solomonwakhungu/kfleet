@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/1solomonwakhungu/kfleet/internal/config"
 	"github.com/1solomonwakhungu/kfleet/pkg/types"
 )
 
@@ -219,5 +220,62 @@ func TestAcknowledgeAlertBodyIsOptional(t *testing.T) {
 		if response.StatusCode != step.want {
 			t.Errorf("acknowledge with body %q status = %d, want %d", step.body, response.StatusCode, step.want)
 		}
+	}
+}
+
+// The staleness check skips clusters that are already unreachable. An outage
+// that began inside the cooldown of an earlier one was therefore never
+// announced, however long it lasted.
+func TestSecondOutageIsAnnouncedAfterTheCooldown(t *testing.T) {
+	_, srv := newLogTestServer(t, &config.Config{})
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if err := srv.store.CreateCluster(ctx, types.Cluster{ID: "edge", Name: "edge", Health: types.HealthHealthy, RegisteredAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.store.UpsertAlertRule(ctx, types.AlertRule{
+		ID: "fleet-health-unreachable", Name: "Cluster unreachable", Health: types.HealthUnreachable,
+		Severity: types.AlertSeverityCritical, CooldownSeconds: 1, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	goSilent := func() {
+		t.Helper()
+		// The heartbeat is recent, and the check runs as if an hour had passed.
+		if err := srv.store.UpdateHealth(ctx, "edge", types.HealthHealthy, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		cluster, err := srv.store.GetCluster(ctx, "edge")
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv.alerts.Evaluate(ctx, cluster)
+		srv.markStaleClusters(ctx, time.Now().UTC().Add(time.Hour))
+	}
+	alerts := func() int {
+		t.Helper()
+		history, err := srv.store.ListAlerts(ctx, "", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(history)
+	}
+
+	goSilent()
+	goSilent()
+	if got := alerts(); got != 1 {
+		t.Fatalf("alerts inside the cooldown = %d, want 1", got)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	for range 3 {
+		srv.markStaleClusters(ctx, time.Now().UTC().Add(time.Hour))
+	}
+	if got := alerts(); got != 2 {
+		t.Fatalf("alerts after the cooldown = %d, want 2: one per outage", got)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	srv.markStaleClusters(ctx, time.Now().UTC().Add(time.Hour))
+	if got := alerts(); got != 2 {
+		t.Fatalf("alerts for the same outage = %d, want still 2", got)
 	}
 }

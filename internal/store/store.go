@@ -53,6 +53,8 @@ type Store interface {
 
 	ListAlertRules(ctx context.Context) ([]types.AlertRule, error)
 	UpsertAlertRule(ctx context.Context, rule types.AlertRule) error
+	// LastAlertTriggeredAt returns the zero time when there is no alert.
+	LastAlertTriggeredAt(ctx context.Context, tenantID, dedupeKey string) (time.Time, error)
 	CreateAlertIfDue(ctx context.Context, alert types.Alert, cooldown time.Duration) (bool, error)
 	ResolveClusterAlerts(ctx context.Context, clusterID string, health types.ClusterHealth, resolvedAt time.Time) error
 	ListAlerts(ctx context.Context, status types.AlertStatus, limit int) ([]types.Alert, error)

@@ -86,11 +86,23 @@ func New(st store.Store, logger *slog.Logger, cfg Config) *Manager {
 // Evaluate resolves stale alert states and creates alerts for every matching
 // enabled rule. Creation is atomically suppressed inside each rule cooldown.
 func (m *Manager) Evaluate(ctx context.Context, cluster types.Cluster) {
-	now := m.now()
-	if err := m.store.ResolveClusterAlerts(ctx, cluster.ID, cluster.Health, now); err != nil {
+	if err := m.store.ResolveClusterAlerts(ctx, cluster.ID, cluster.Health, m.now()); err != nil {
 		m.logger.Error("failed to resolve cluster alerts", "cluster_id", cluster.ID, "error", err)
 		return
 	}
+	m.createAlerts(ctx, cluster, time.Time{})
+}
+
+// EvaluateOngoing announces an outage that began at since if no alert has
+// announced it yet, because it started inside the cooldown of an earlier one.
+func (m *Manager) EvaluateOngoing(ctx context.Context, cluster types.Cluster, since time.Time) {
+	m.createAlerts(ctx, cluster, since)
+}
+
+// createAlerts creates alerts for the matching rules. With a non-zero since it
+// leaves out rules whose newest alert is from that time or later.
+func (m *Manager) createAlerts(ctx context.Context, cluster types.Cluster, since time.Time) {
+	now := m.now()
 	rules, err := m.store.ListAlertRules(ctx)
 	if err != nil {
 		m.logger.Error("failed to list alert rules", "cluster_id", cluster.ID, "error", err)
@@ -99,6 +111,17 @@ func (m *Manager) Evaluate(ctx context.Context, cluster types.Cluster) {
 	for _, rule := range rules {
 		if !rule.Enabled || rule.Health != cluster.Health {
 			continue
+		}
+		dedupeKey := rule.ID + ":" + cluster.ID + ":" + string(cluster.Health)
+		if !since.IsZero() {
+			last, err := m.store.LastAlertTriggeredAt(ctx, cluster.TenantID, dedupeKey)
+			if err != nil {
+				m.logger.Error("failed to read the last alert", "rule_id", rule.ID, "cluster_id", cluster.ID, "error", err)
+				continue
+			}
+			if !last.Before(since) {
+				continue
+			}
 		}
 		deliveryStatus := types.AlertDeliveryDisabled
 		var nextDeliveryAt *time.Time
@@ -113,7 +136,7 @@ func (m *Manager) Evaluate(ctx context.Context, cluster types.Cluster) {
 			RuleName:       rule.Name,
 			ClusterID:      cluster.ID,
 			ClusterName:    cluster.Name,
-			DedupeKey:      rule.ID + ":" + cluster.ID + ":" + string(cluster.Health),
+			DedupeKey:      dedupeKey,
 			Health:         cluster.Health,
 			Severity:       rule.Severity,
 			Summary:        fmt.Sprintf("%s is %s", cluster.Name, cluster.Health),
