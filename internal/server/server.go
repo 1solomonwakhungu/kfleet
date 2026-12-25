@@ -40,6 +40,9 @@ type Server struct {
 	logs         *LogRelay
 	storeMetrics *storeMetrics
 	httpServer   *http.Server
+	// stopping is closed when shutdown begins, so that responses which never
+	// end on their own can finish.
+	stopping <-chan struct{}
 }
 
 // New constructs a hub server with its routes configured.
@@ -116,6 +119,9 @@ func New(cfg *config.Config, logger *slog.Logger, st store.Store) *Server {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+	stopping, stop := context.WithCancel(context.Background())
+	server.stopping = stopping.Done()
+	server.httpServer.RegisterOnShutdown(stop)
 	return server
 }
 
@@ -173,6 +179,7 @@ func (s *Server) Start(ctx context.Context) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		if err := s.httpServer.Shutdown(shutdownCtx); err != nil {
+			_ = s.httpServer.Close()
 			return err
 		}
 

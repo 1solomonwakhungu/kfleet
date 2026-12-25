@@ -27,10 +27,16 @@ func main() {
 		return
 	}
 
+	os.Exit(runHub())
+}
+
+// runHub returns the exit code instead of exiting, so that the deferred store
+// close always runs. An unclosed database leaves its -wal file behind.
+func runHub() int {
 	cfg, err := config.Load()
 	if err != nil {
 		slog.Error("failed to load configuration", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
@@ -51,7 +57,7 @@ func main() {
 	}
 	if err != nil {
 		logger.Error("failed to open cluster store", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() {
 		if err := st.Close(); err != nil {
@@ -62,7 +68,7 @@ func main() {
 	if !cfg.DemoMode {
 		if err := server.BootstrapAdmin(ctx, cfg, logger, st); err != nil {
 			logger.Error("failed to bootstrap admin user", "error", err)
-			os.Exit(1)
+			return 1
 		}
 	}
 
@@ -75,9 +81,10 @@ func main() {
 	logger.Info("starting hub server", "version", version.String(), "address", cfg.ListenAddr, "demo_mode", cfg.DemoMode)
 	if err := srv.Start(ctx); err != nil {
 		logger.Error("hub server stopped with an error", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("hub server stopped")
+	return 0
 }
 
 func logLevel(level string) slog.Level {
