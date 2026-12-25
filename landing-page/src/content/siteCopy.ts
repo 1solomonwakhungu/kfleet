@@ -172,7 +172,7 @@ export interface SharingCardCopy {
   readonly artifactMeta: string
   readonly artifactCluster: string
   readonly artifactFinding: string
-  readonly artifactPolicy: string
+  readonly artifactNodes: string
   readonly artifactDeepLink: string
   readonly seatBadge: string
 }
@@ -768,11 +768,11 @@ export const siteCopy: SiteCopy = {
         'Deep UI links from every MCP diagnostic',
         'Unlimited read-only viewers ($0/seat)',
       ],
-      artifactFilename: 'kfleet-snapshot-demo-eu-west.html',
+      artifactFilename: 'kfleet-demo-eu-west-snapshot.html',
       artifactMeta: 'Self-contained · zero install · read-only',
       artifactCluster: 'demo-eu-west · Degraded (v1.30.8)',
       artifactFinding: 'ledger-api-6f75-demo · CrashLoopBackOff (7 restarts)',
-      artifactPolicy: '2 policy findings · workload-availability, kubernetes-version-consistency',
+      artifactNodes: '1 of 2 nodes not ready · demo-bravo-worker-1',
       artifactDeepLink: `${liveDemoUrl}/clusters/demo-cluster-bravo`,
       seatBadge: 'Unlimited read-only viewers · zero per-seat tax',
     },
@@ -783,14 +783,14 @@ export const siteCopy: SiteCopy = {
     eyebrow: 'Model Context Protocol',
     title: 'Give AI clients fleet visibility without kubeconfig sprawl',
     subtitle:
-      'Ship 13 read-only Kubernetes diagnostic tools, guided MCP prompts, and deep UI links inside kfleet mcp (Homebrew) and hub mcp (Releases / Docker). Every tool carries readOnlyHint annotations for zero-nag AI auto-approval — or try it right now with zero credentials against the hosted demo.',
+      'Ship 13 read-only Kubernetes diagnostic tools, guided MCP prompts, and deep UI links inside kfleet mcp (Homebrew) and hub mcp (Releases / Docker). Every tool carries readOnlyHint annotations, so clients that honor them can skip approval prompts — or try it right now with zero credentials against the hosted demo.',
     highlights: [
       {
         label: '13 read-only tools',
         detail: 'Clusters, pods, deployments, services, logs, policy drift & alerts',
       },
       {
-        label: 'Zero-nag auto-approval',
+        label: 'Read-only annotations',
         detail: 'MCP readOnlyHint=true & destructiveHint=false annotations on every tool',
       },
       {
@@ -984,7 +984,7 @@ export const siteCopy: SiteCopy = {
         values: [
           'Yes — zero kubeconfigs; outbound agents over HTTPS/WS',
           'Central proxy + downstream cluster-admin agent',
-          'No — per-user local kubeconfigs',
+          'No — per-user local kubeconfigs (paid Lens can connect through an outbound agent)',
           'No — per-user local kubeconfig contexts',
           'No — stores cluster credentials in control plane',
           'Per-user kubeconfigs or in-cluster SA',
@@ -1009,14 +1009,14 @@ export const siteCopy: SiteCopy = {
           'Prism + MCP (commercial Lens) / None (Freelens)',
           'None built in',
           'External / community MCP servers',
-          'AI Assistant plugin',
+          'None built in (AI Assistant plugin is an MCP client)',
         ],
       },
       {
         capability: 'Offline history & drift checks',
         values: [
           'Last snapshot + 90-day SQLite timeline + 7 drift checks',
-          'Last cluster status (Fleet for GitOps)',
+          'Last cluster status + Fleet drift detection for GitOps apps',
           'None (live-pull only)',
           'None (live-pull only)',
           'Git-to-cluster sync drift for managed apps',
@@ -1038,7 +1038,7 @@ export const siteCopy: SiteCopy = {
         capability: 'Quickstart / deploy',
         values: [
           'docker run demo or brew + kfleet quickstart',
-          'Helm + cert-manager + management cluster',
+          'Helm on a management cluster (cert-manager for default certs)',
           'Desktop installer + kubeconfig import',
           'brew install k9s + existing kubeconfig',
           'kubectl apply / Helm + Git repo & App CRDs',
@@ -1185,7 +1185,7 @@ helm upgrade --install kfleet-hub \\
         scenario: 'Multi-replica active-active HA or broad CRD platforms',
         recommendation: 'Use a clustered management plane backed by external storage.',
         reason:
-          'The kfleet hub runs as a single replica on SQLite and collects 6 core resource types plus pods/log to keep RBAC at 3 read-only rules.',
+          'The kfleet hub runs as a single replica on SQLite, so a hub outage interrupts visibility, never your workloads. It collects 6 core resource types plus pods/log to keep RBAC at 3 read-only rules.',
       },
     ],
   },

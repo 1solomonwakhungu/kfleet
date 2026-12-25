@@ -339,9 +339,9 @@ function SharingCard() {
             </dd>
           </div>
           <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-            <dt className="shrink-0 font-medium text-[var(--t-ink-muted)]">Policy drift</dt>
+            <dt className="shrink-0 font-medium text-[var(--t-ink-muted)]">Nodes</dt>
             <dd className="min-w-0 font-mono text-[12px] break-words text-[var(--t-ink-secondary)] sm:text-right">
-              {card.artifactPolicy}
+              {card.artifactNodes}
             </dd>
           </div>
           <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

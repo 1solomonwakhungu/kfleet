@@ -103,12 +103,12 @@ Live-pull tools like Lens, Headlamp, and `k9s` show nothing when a cluster API s
 | --- | --- | --- | --- | --- | --- | --- |
 | Primary role | Read-only multi-cluster dashboard & MCP diagnostics | Full cluster lifecycle & multi-cluster management | Desktop Kubernetes IDE | Terminal UI for interactive cluster ops | GitOps continuous delivery & sync | Extensible Kubernetes web & desktop UI |
 | RAM & binary footprint | **16 MB Go binary + SQLite (under 20 MB idle RAM in demo mode)** | Dedicated K8s management cluster | Electron desktop app | Local Go CLI binary | Multi-component K8s stack | Lightweight Go backend + web/desktop UI |
-| Multi-cluster zero-kubeconfig model | **Yes — zero kubeconfigs; outbound agents over HTTPS/WS** | Central proxy + downstream `cluster-admin` agent | No — per-user local kubeconfigs | No — per-user local kubeconfig contexts | No — stores cluster credentials in control plane | Per-user kubeconfigs or in-cluster SA |
+| Multi-cluster zero-kubeconfig model | **Yes — zero kubeconfigs; outbound agents over HTTPS/WS** | Central proxy + downstream `cluster-admin` agent | No — per-user local kubeconfigs (paid Lens can connect through an outbound agent) | No — per-user local kubeconfig contexts | No — stores cluster credentials in control plane | Per-user kubeconfigs or in-cluster SA |
 | Security & RBAC posture | **Strict read-only (3 RBAC rules, no Secrets, zero writes)** | Full read/write (`cluster-admin` agent) | Inherits user kubeconfig RBAC (read/write) | Inherits user kubeconfig RBAC (read/write) | Write/sync RBAC to reconcile manifests | Inherits user RBAC (read/write) |
-| Built-in MCP server | **Yes — 13 read-only MCP tools (Claude, Cursor, Codex)** | Liz + MCP (Rancher Prime) | Prism + MCP (commercial Lens) / None (Freelens) | None built in | External / community MCP servers | AI Assistant plugin |
-| Offline history & drift checks | **Last snapshot + 90-day SQLite timeline + 7 drift checks** | Last cluster status (Fleet for GitOps) | None (live-pull only) | None (live-pull only) | Git-to-cluster sync drift for managed apps | None (live-pull only) |
+| Built-in MCP server | **Yes — 13 read-only MCP tools (Claude, Cursor, Codex)** | Liz + MCP (Rancher Prime) | Prism + MCP (commercial Lens) / None (Freelens) | None built in | External / community MCP servers | None built in (AI Assistant plugin is an MCP client) |
+| Offline history & drift checks | **Last snapshot + 90-day SQLite timeline + 7 drift checks** | Last cluster status + Fleet drift detection for GitOps apps | None (live-pull only) | None (live-pull only) | Git-to-cluster sync drift for managed apps | None (live-pull only) |
 | Pricing & license | **$0 / Free / Open Source (Apache 2.0)** | Apache 2.0 core / Prime enterprise add-ons | Proprietary free/paid (Lens) / MIT (Freelens) | $0 / Apache 2.0 | $0 / Apache 2.0 (CNCF) | $0 / Apache 2.0 (CNCF) |
-| Quickstart / deploy | **`docker run` demo or `brew` + `kfleet quickstart`** | Helm + cert-manager + management cluster | Desktop installer + kubeconfig import | `brew install k9s` + existing kubeconfig | `kubectl apply` / Helm + Git repo & App CRDs | Desktop app or Helm chart |
+| Quickstart / deploy | **`docker run` demo or `brew` + `kfleet quickstart`** | Helm on a management cluster (cert-manager for default certs) | Desktop installer + kubeconfig import | `brew install k9s` + existing kubeconfig | `kubectl apply` / Helm + Git repo & App CRDs | Desktop app or Helm chart |
 
 *If a cell is out of date, please open an issue.*
 
@@ -117,7 +117,7 @@ Live-pull tools like Lens, Headlamp, and `k9s` show nothing when a cluster API s
 - **Full cluster lifecycle, provisioning, or day-2 mutations:** Use **Rancher**, Cluster API, or OCM. Rancher manages node pools, RBAC sync, and cluster mutations with a downstream `cluster-admin` agent; kfleet never writes to clusters.
 - **GitOps continuous delivery and automated reconciliation:** Use **Argo CD** or Flux. kfleet detects 7 read-only drift and policy conditions without auto-mutating workloads.
 - **Interactive debugging (`exec`, port-forward, editing YAML):** Use **`k9s`**, **Lens / Freelens**, **Headlamp**, or `kubectl`.
-- **Multi-replica active-active HA or broad CRD platforms:** Use a clustered management plane backed by external storage. The kfleet hub is a single replica on SQLite and collects `pods`, `deployments`, `services`, `nodes`, `namespaces`, `events`, and `pods/log` to keep agent RBAC at 3 read-only rules.
+- **Multi-replica active-active HA or broad CRD platforms:** Use a clustered management plane backed by external storage. The kfleet hub is a single replica on SQLite, so a hub outage interrupts visibility (never your workloads). It collects `pods`, `deployments`, `services`, `nodes`, `namespaces`, `events`, and `pods/log` to keep agent RBAC at 3 read-only rules.
 
 ## Architecture
 
