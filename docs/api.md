@@ -99,7 +99,7 @@ query fails is omitted rather than misreported as zero. Set
 | `GET` | `/api/v1/auth/me` | Session | — | `200` user object | Current user's identity and role. |
 | `GET` | `/api/v1/users` | Admin | — | `200` `{users:[...]}` | List accounts. |
 | `POST` | `/api/v1/users` | Admin | `{username, email, password, role}` | `201` user object | Create a user. Password must be 12–72 bytes; role is `admin`, `operator`, or `read_only`; `409` when username or email exists. |
-| `PATCH` | `/api/v1/users/{id}` | Admin | `{role, disabled}` | `200` user object | Change role or disable. `409` when the change would remove the last enabled admin. |
+| `PATCH` | `/api/v1/users/{id}` | Admin | `{role?, disabled?}` | `200` user object | Change the role, the disabled status, or both. A field you leave out keeps its value. `409` when the change would remove the last enabled admin. |
 | `DELETE` | `/api/v1/users/{id}` | Admin | — | `204` | Delete a user. `409` for self-deletion or last-admin removal. |
 | `PATCH` | `/api/v1/users/{id}/password` | Self (any role), or Admin for others | `{currentPassword?, newPassword}` | `204` | Self-changes must verify `currentPassword` (`401` when wrong); admins omit it. Passwords must be 12–72 bytes. Invalidates all sessions for the target account. |
 | `GET` | `/api/v1/audit?limit=100` | Admin | — | `200` `{events:[...]}` | Newest audit entries. `limit` is 1–1000, default 100. |

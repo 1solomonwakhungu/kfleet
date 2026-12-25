@@ -91,7 +91,7 @@ describe('UsersPage', () => {
     fireEvent.change(select, { target: { value: 'operator' } })
 
     await waitFor(() =>
-      expect(adminApi.updateUser).toHaveBeenCalledWith('viewer-1', { role: 'operator', disabled: false }),
+      expect(adminApi.updateUser).toHaveBeenCalledWith('viewer-1', { role: 'operator' }),
     )
     expect(await screen.findByText('viewer was updated.')).toBeTruthy()
   })

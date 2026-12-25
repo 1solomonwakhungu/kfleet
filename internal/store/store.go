@@ -83,7 +83,9 @@ type Store interface {
 	ListUsers(ctx context.Context) ([]types.User, error)
 	// UpdateUser and DeleteUser return ErrLastAdmin instead of applying a
 	// change that would leave the hub with zero enabled admins.
-	UpdateUser(ctx context.Context, id string, role types.Role, disabled bool) error
+	// UpdateUser keeps the current role when role is empty and the current
+	// status when disabled is nil. Disabling a user also ends their sessions.
+	UpdateUser(ctx context.Context, id string, role types.Role, disabled *bool) error
 	DeleteUser(ctx context.Context, id string) error
 	// ResetUserPassword replaces the stored password hash for id and deletes
 	// every session belonging to that user in a single transaction, so a

@@ -1194,20 +1194,46 @@ func (s *sqliteStore) ListUsers(ctx context.Context) ([]types.User, error) {
 	return users, nil
 }
 
-func (s *sqliteStore) UpdateUser(ctx context.Context, id string, role types.Role, disabled bool) error {
-	return s.withLastAdminGuard(ctx, id, role, disabled, func(tx *sql.Tx) error {
+func (s *sqliteStore) UpdateUser(ctx context.Context, id string, role types.Role, disabled *bool) error {
+	keepsAdmin := func(current types.Role, currentlyDisabled bool) bool {
+		if role != "" {
+			current = role
+		}
+		if disabled != nil {
+			currentlyDisabled = *disabled
+		}
+		return current == types.RoleAdmin && !currentlyDisabled
+	}
+	return s.withLastAdminGuard(ctx, id, keepsAdmin, func(tx *sql.Tx) error {
+		var disabledValue any
+		if disabled != nil {
+			disabledValue = boolInt(*disabled)
+		}
 		result, err := tx.ExecContext(ctx, `
-			UPDATE users SET role = ?, disabled = ?, updated_at = ? WHERE id = ?`,
-			role, boolInt(disabled), time.Now().UTC(), id)
+			UPDATE users
+			SET role = COALESCE(NULLIF(?, ''), role), disabled = COALESCE(?, disabled), updated_at = ?
+			WHERE id = ?`,
+			string(role), disabledValue, time.Now().UTC(), id)
 		if err != nil {
 			return fmt.Errorf("update user: %w", err)
 		}
-		return requireAffectedRow(result)
+		if err := requireAffectedRow(result); err != nil {
+			return err
+		}
+		if disabled == nil || !*disabled {
+			return nil
+		}
+		// Otherwise enabling the account later would revive old sessions.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+			return fmt.Errorf("delete sessions of disabled user: %w", err)
+		}
+		return nil
 	})
 }
 
 func (s *sqliteStore) DeleteUser(ctx context.Context, id string) error {
-	return s.withLastAdminGuard(ctx, id, "", true, func(tx *sql.Tx) error {
+	removed := func(types.Role, bool) bool { return false }
+	return s.withLastAdminGuard(ctx, id, removed, func(tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
 		if err != nil {
 			return fmt.Errorf("delete user: %w", err)
@@ -1248,14 +1274,13 @@ func (s *sqliteStore) ResetUserPassword(ctx context.Context, id, passwordHash st
 }
 
 // withLastAdminGuard runs mutate inside a transaction that first checks
-// whether id currently is an enabled admin and, if so, whether newRole and
-// newDisabled would leave it (or removal, when newDisabled is passed as
-// true with an empty newRole) as anything but an enabled admin. If so it
-// requires at least one other enabled admin to remain, returning
+// whether id currently is an enabled admin and, if so, whether staysAdmin says
+// it remains one, given its current role and disabled state. If it does not,
+// the guard requires at least one other enabled admin, returning
 // ErrLastAdmin otherwise. The check and mutation run in a single
 // transaction so concurrent requests cannot race past the check together
 // and leave the hub with zero enabled admins.
-func (s *sqliteStore) withLastAdminGuard(ctx context.Context, id string, newRole types.Role, newDisabled bool, mutate func(tx *sql.Tx) error) error {
+func (s *sqliteStore) withLastAdminGuard(ctx context.Context, id string, staysAdmin func(role types.Role, disabled bool) bool, mutate func(tx *sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
@@ -1273,8 +1298,7 @@ func (s *sqliteStore) withLastAdminGuard(ctx context.Context, id string, newRole
 	}
 
 	wasEnabledAdmin := currentRole == string(types.RoleAdmin) && currentDisabled == 0
-	staysEnabledAdmin := newRole == types.RoleAdmin && !newDisabled
-	if wasEnabledAdmin && !staysEnabledAdmin {
+	if wasEnabledAdmin && !staysAdmin(types.Role(currentRole), currentDisabled != 0) {
 		var enabledAdmins int
 		if err := tx.QueryRowContext(ctx, `
 			SELECT COUNT(*) FROM users WHERE role = ? AND disabled = 0`, types.RoleAdmin).Scan(&enabledAdmins); err != nil {

@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -88,7 +89,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.recordAudit(r.Context(), r, auditActorFromUser(actor), "user.create", "user", user.ID, types.AuditSuccess, "role="+string(user.Role))
+	s.recordAudit(r.Context(), r, auditActorFromUser(actor), "user.create", "user", user.ID, types.AuditSuccess, fmt.Sprintf("username=%q role=%s", user.Username, user.Role))
 	if err := api.WriteJSON(w, http.StatusCreated, toUserResponse(user)); err != nil {
 		s.logger.Error("failed to write created user", "error", err)
 	}
@@ -103,7 +104,11 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if !types.ValidRole(request.Role) {
+	if request.Role == "" && request.Disabled == nil {
+		api.WriteError(w, http.StatusBadRequest, "role or disabled is required")
+		return
+	}
+	if request.Role != "" && !types.ValidRole(request.Role) {
 		api.WriteError(w, http.StatusBadRequest, "role must be admin, operator, or read_only")
 		return
 	}
@@ -129,7 +134,7 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.recordAudit(r.Context(), r, auditActorFromUser(actor), "user.update", "user", targetID, types.AuditSuccess, "role="+string(request.Role))
+	s.recordAudit(r.Context(), r, auditActorFromUser(actor), "user.update", "user", targetID, types.AuditSuccess, fmt.Sprintf("username=%q role=%s disabled=%t", updated.Username, updated.Role, updated.Disabled))
 	if err := api.WriteJSON(w, http.StatusOK, toUserResponse(updated)); err != nil {
 		s.logger.Error("failed to write updated user", "error", err)
 	}
@@ -205,7 +210,7 @@ func (s *Server) handleUpdateUserPassword(w http.ResponseWriter, r *http.Request
 	if selfChange {
 		details = "self"
 	}
-	s.recordAudit(r.Context(), r, auditActorFromUser(actor), "user.password_update", "user", targetID, types.AuditSuccess, details)
+	s.recordAudit(r.Context(), r, auditActorFromUser(actor), "user.password_update", "user", targetID, types.AuditSuccess, fmt.Sprintf("%s username=%q", details, target.Username))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -217,7 +222,11 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, http.StatusConflict, "you cannot delete your own account")
 		return
 	}
-	if err := s.store.DeleteUser(r.Context(), targetID); err != nil {
+	target, err := s.store.GetUserByID(r.Context(), targetID)
+	if err == nil {
+		err = s.store.DeleteUser(r.Context(), targetID)
+	}
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			api.WriteError(w, http.StatusNotFound, "user not found")
 			return
@@ -231,6 +240,6 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.recordAudit(r.Context(), r, auditActorFromUser(actor), "user.delete", "user", targetID, types.AuditSuccess, "")
+	s.recordAudit(r.Context(), r, auditActorFromUser(actor), "user.delete", "user", targetID, types.AuditSuccess, fmt.Sprintf("username=%q", target.Username))
 	w.WriteHeader(http.StatusNoContent)
 }
