@@ -60,8 +60,9 @@ hub.
 
 The store rejects changes that would leave the hub without an enabled admin.
 Disabling or deleting a user takes effect on their next request, because every
-request reloads the current user state. Open dashboards and log streams recheck
-the session every five seconds and close once it has ended.
+request reloads the current user state. Open log streams and
+`/ws/clusters` connections recheck the session every five seconds and close once
+it has ended.
 
 ## Browser and API behavior
 
