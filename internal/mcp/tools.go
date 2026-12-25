@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/url"
 	"strings"
 	"sync"
@@ -80,25 +81,25 @@ func readOnlyTool(name string, opts ...protocol.ToolOption) protocol.Tool {
 
 func registerTools(server *mcpserver.MCPServer, hub *hubclient.Client) {
 	handlers := &toolHandlers{hub: hub}
-	server.AddTools(
-		mcpserver.ServerTool{
+	tools := []mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("list_clusters",
 				protocol.WithDescription("List every kfleet-managed cluster with its health, Kubernetes version, node count, and pod count.")),
 			Handler: handlers.listClusters,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("get_cluster_status",
 				protocol.WithDescription("Get the latest complete status snapshot and node details for a cluster by name or ID."),
 				protocol.WithString("cluster", protocol.Required(), protocol.Description("Cluster name or ID"))),
 			Handler: handlers.getClusterStatus,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("find_crashloop_pods",
 				protocol.WithDescription("Find pods in CrashLoopBackOff or with at least five container restarts, across one cluster or the entire fleet."),
 				protocol.WithString("cluster", protocol.Description("Optional cluster name or ID; omit to scan all clusters"))),
 			Handler: handlers.findCrashloopPods,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("get_events",
 				protocol.WithDescription("Get Kubernetes events for a cluster, optionally filtered by namespace and event type."),
 				protocol.WithString("cluster", protocol.Required(), protocol.Description("Cluster name or ID")),
@@ -106,28 +107,28 @@ func registerTools(server *mcpserver.MCPServer, hub *hubclient.Client) {
 				protocol.WithString("type", protocol.Enum("Normal", "Warning"), protocol.Description("Optional event type"))),
 			Handler: handlers.getEvents,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("get_pods",
 				protocol.WithDescription("List pods in a cluster, optionally limited to a Kubernetes namespace."),
 				protocol.WithString("cluster", protocol.Required(), protocol.Description("Cluster name or ID")),
 				protocol.WithString("namespace", protocol.Description("Optional Kubernetes namespace"))),
 			Handler: handlers.getPods,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("get_deployments",
 				protocol.WithDescription("List deployments in a cluster with replica readiness and images, optionally limited to a Kubernetes namespace."),
 				protocol.WithString("cluster", protocol.Required(), protocol.Description("Cluster name or ID")),
 				protocol.WithString("namespace", protocol.Description("Optional Kubernetes namespace"))),
 			Handler: handlers.getDeployments,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("get_services",
 				protocol.WithDescription("List Kubernetes services in a cluster, optionally limited to a Kubernetes namespace."),
 				protocol.WithString("cluster", protocol.Required(), protocol.Description("Cluster name or ID")),
 				protocol.WithString("namespace", protocol.Description("Optional Kubernetes namespace"))),
 			Handler: handlers.getServices,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("get_policy_results",
 				protocol.WithDescription("Evaluate built-in read-only drift and security policies across the fleet or a single cluster, optionally filtered by status, severity, or policy ID."),
 				protocol.WithString("cluster", protocol.Description("Optional cluster name or ID; omit for fleet-wide policy results")),
@@ -136,20 +137,20 @@ func registerTools(server *mcpserver.MCPServer, hub *hubclient.Client) {
 				protocol.WithString("policyId", protocol.Description("Optional policy ID filter"))),
 			Handler: handlers.getPolicyResults,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("get_alerts",
 				protocol.WithDescription("List durable fleet health alerts, optionally filtered by lifecycle status and limited in count."),
 				protocol.WithString("status", protocol.Enum("firing", "acknowledged", "resolved"), protocol.Description("Optional alert status filter")),
 				protocol.WithNumber("limit", protocol.Description("Maximum number of alerts to return (default 100, max 500)"))),
 			Handler: handlers.getAlerts,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("diagnose_cluster",
 				protocol.WithDescription("Diagnose a cluster by combining its status, nodes, crashlooping pods, Warning events, unavailable deployments, failing policies, active alerts, plain-English summary, and direct kfleet UI link."),
 				protocol.WithString("cluster", protocol.Required(), protocol.Description("Cluster name or ID"))),
 			Handler: handlers.diagnoseCluster,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("get_recent_events",
 				protocol.WithDescription("Get recent operational timeline events (registration, approval, heartbeat state changes, version changes, reconnects, policy findings) for one cluster or the entire fleet."),
 				protocol.WithString("cluster", protocol.Description("Optional cluster name or ID; omit for a fleet-wide timeline")),
@@ -159,13 +160,13 @@ func registerTools(server *mcpserver.MCPServer, hub *hubclient.Client) {
 				protocol.WithNumber("limit", protocol.Description("Maximum number of events to return (default 50, max 500)"))),
 			Handler: handlers.getTimeline,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("list_namespaces",
 				protocol.WithDescription("List the Kubernetes namespaces in a cluster's latest snapshot."),
 				protocol.WithString("cluster", protocol.Required(), protocol.Description("Cluster name or ID"))),
 			Handler: handlers.listNamespaces,
 		},
-		mcpserver.ServerTool{
+		{
 			Tool: readOnlyTool("get_pod_logs",
 				protocol.WithDescription("Fetch recent logs for a pod container. Set previous=true to read the last terminated instance, which holds the crash reason for a CrashLoopBackOff pod."),
 				protocol.WithString("cluster", protocol.Required(), protocol.Description("Cluster name or ID")),
@@ -177,7 +178,44 @@ func registerTools(server *mcpserver.MCPServer, hub *hubclient.Client) {
 				protocol.WithNumber("sinceSeconds", protocol.Description("Optional; only return lines newer than this many seconds"))),
 			Handler: handlers.getPodLogs,
 		},
-	)
+	}
+	for i := range tools {
+		tools[i].Handler = checkArguments(tools[i].Tool, tools[i].Handler)
+	}
+	server.AddTools(tools...)
+}
+
+// checkArguments rejects arguments the request accessors cannot read. They
+// fall back to the default instead, so a filter would silently not apply.
+// Unset (null) arguments and numbers or booleans sent as text stay accepted.
+func checkArguments(tool protocol.Tool, next mcpserver.ToolHandlerFunc) mcpserver.ToolHandlerFunc {
+	return func(ctx context.Context, request protocol.CallToolRequest) (*protocol.CallToolResult, error) {
+		for name, value := range request.GetArguments() {
+			property, ok := tool.InputSchema.Properties[name].(map[string]any)
+			if !ok || value == nil {
+				continue
+			}
+			switch property["type"] {
+			case "string":
+				if _, ok := value.(string); !ok {
+					return protocol.NewToolResultError(name + " must be a string"), nil
+				}
+			case "number":
+				number, isNumber := value.(float64)
+				if isNumber && number == math.Trunc(number) {
+					continue
+				}
+				if _, err := request.RequireInt(name); isNumber || err != nil {
+					return protocol.NewToolResultError(name + " must be a whole number"), nil
+				}
+			case "boolean":
+				if _, err := request.RequireBool(name); err != nil {
+					return protocol.NewToolResultError(name + " must be true or false"), nil
+				}
+			}
+		}
+		return next(ctx, request)
+	}
 }
 
 func (h *toolHandlers) hubBaseURL() string {
@@ -304,12 +342,15 @@ func (h *toolHandlers) getEvents(ctx context.Context, request protocol.CallToolR
 	if result != nil {
 		return result, nil
 	}
+	eventType := strings.TrimSpace(request.GetString("type", ""))
+	if eventType != "" && !strings.EqualFold(eventType, "Normal") && !strings.EqualFold(eventType, "Warning") {
+		return protocol.NewToolResultError("type must be Normal or Warning"), nil
+	}
 	namespace := strings.TrimSpace(request.GetString("namespace", ""))
 	events, err := h.hub.GetEvents(ctx, cluster.ID, namespace)
 	if err != nil {
 		return toolError("get events", err), nil
 	}
-	eventType := request.GetString("type", "")
 	if eventType != "" {
 		filtered := make([]types.Event, 0, len(events))
 		for _, event := range events {
