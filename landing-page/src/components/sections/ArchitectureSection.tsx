@@ -52,7 +52,7 @@ const NODE_PADDING_X = 16
 const NODE_PADDING_TOP = 10
 
 const HUB_LINES: readonly NodeLine[] = [
-  { kind: 'kicker', text: '14 MB static Go binary' },
+  { kind: 'kicker', text: '16 MB static Go binary' },
   { kind: 'hubTitle', text: 'kfleet hub' },
   { kind: 'copy', text: 'UI · API · Log relay · 7 drift checks' },
   { kind: 'meta', text: 'Holds zero Kubernetes credentials' },
@@ -175,7 +175,7 @@ const TALL_LAYOUT: DiagramLayout = {
 
 const DIAGRAM_TITLE = 'kfleet zero-kubeconfig system topology'
 const DIAGRAM_DESCRIPTION =
-  'Operators and AI clients connect to one 14 MB kfleet hub over authenticated sessions and read-only MCP tools. Approved agents inside production, staging, and edge clusters open outbound HTTPS and WebSocket connections to the hub using only three read-only RBAC rules. The hub stores snapshots and a 90-day timeline in SQLite and holds zero Kubernetes credentials.'
+  'Operators and AI clients connect to one 16 MB kfleet hub over authenticated sessions and read-only MCP tools. Approved agents inside production, staging, and edge clusters open outbound HTTPS and WebSocket connections to the hub using only three read-only RBAC rules. The hub stores snapshots and a 90-day timeline in SQLite and holds zero Kubernetes credentials.'
 
 const PILLAR_TONES: readonly SurfaceTone[] = ['neutral', 'warm', 'sky']
 

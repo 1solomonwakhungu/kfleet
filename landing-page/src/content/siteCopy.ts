@@ -7,6 +7,8 @@ export interface SiteMeta {
 }
 
 export interface SiteLinks {
+  readonly siteUrl: string
+  readonly harloUrl: string
   readonly repoUrl: string
   readonly releaseUrl: string
   readonly releasesUrl: string
@@ -96,6 +98,22 @@ export interface MetricStat {
   readonly detail: string
 }
 
+export interface SpecRow {
+  readonly specification: string
+  readonly value: string
+  readonly notes: string
+}
+
+export interface SpecsCopy {
+  readonly id: string
+  readonly eyebrow: string
+  readonly title: string
+  readonly subtitle: string
+  readonly updatedLabel: string
+  readonly columns: readonly [string, string, string]
+  readonly rows: readonly SpecRow[]
+}
+
 export interface SecurityCardCopy {
   readonly id: string
   readonly title: string
@@ -154,7 +172,7 @@ export interface SharingCardCopy {
   readonly artifactMeta: string
   readonly artifactCluster: string
   readonly artifactFinding: string
-  readonly artifactPolicy: string
+  readonly artifactNodes: string
   readonly artifactDeepLink: string
   readonly seatBadge: string
 }
@@ -220,12 +238,18 @@ export interface ComparisonRow {
   readonly values: readonly [string, string, string, string, string, string]
 }
 
+export interface QuickCommand {
+  readonly label: string
+  readonly command: string
+}
+
 export interface ComparisonCopy {
   readonly id: string
   readonly eyebrow: string
   readonly title: string
   readonly subtitle: string
   readonly footnote: string
+  readonly quickDeploy: QuickCommand
   readonly columns: readonly [string, string, string, string, string, string, string]
   readonly rows: readonly ComparisonRow[]
 }
@@ -314,6 +338,7 @@ export interface SiteCopy {
   readonly nav: NavCopy
   readonly hero: HeroCopy
   readonly metrics: readonly MetricStat[]
+  readonly specs: SpecsCopy
   readonly features: FeaturesCopy
   readonly mcp: McpCopy
   readonly architecture: ArchitectureCopy
@@ -329,6 +354,8 @@ export interface SiteCopy {
 const version = '0.6.0' // x-release-please-version
 const releaseTag = `v${version}`
 
+const siteUrl = 'https://kfleet.harlo.dev'
+const harloUrl = 'https://harlo.dev'
 const repoUrl = 'https://github.com/1solomonwakhungu/kfleet'
 const releaseUrl = `${repoUrl}/releases/tag/${releaseTag}`
 const liveDemoUrl = 'https://kfleet.sullylab.de'
@@ -340,11 +367,13 @@ export const siteCopy: SiteCopy = {
     version: releaseTag,
     tagline: 'Multi-cluster Kubernetes visibility. Zero kubeconfigs.',
     description:
-      'A 14 MB Go + SQLite control plane with outbound 3-rule read-only agents, live reverse-WebSocket pod logs, cross-cluster drift checks, and a built-in 13-tool MCP server — free forever with unlimited read-only viewers.',
+      'A 16 MB single binary Kubernetes control plane, multi-cluster Kubernetes dashboard, and read-only Kubernetes MCP server — built as a lightweight Rancher alternative with zero kubeconfig storage and 3-rule read-only agents.',
     license: 'Apache License 2.0',
   },
 
   links: {
+    siteUrl,
+    harloUrl,
     repoUrl,
     releaseUrl,
     releasesUrl: `${repoUrl}/releases`,
@@ -358,8 +387,8 @@ export const siteCopy: SiteCopy = {
 
   nav: {
     items: [
+      { label: 'Specs', href: '#specs' },
       { label: 'Features', href: '#features' },
-      { label: 'Security', href: '#security' },
       { label: 'MCP', href: '#mcp' },
       { label: 'Architecture', href: '#architecture' },
       { label: 'Compare', href: '#compare' },
@@ -387,14 +416,14 @@ export const siteCopy: SiteCopy = {
     headline: 'Multi-cluster Kubernetes visibility.',
     headlineAccent: 'Zero kubeconfigs.',
     subheadline:
-      'A 14 MB Go + SQLite control plane with outbound 3-rule read-only agents, live reverse-WebSocket pod logs, cross-cluster drift checks, and a 13-tool MCP server — free forever with unlimited read-only viewers.',
+      'A 16 MB Go + SQLite control plane with outbound 3-rule read-only agents, live reverse-WebSocket pod logs, cross-cluster drift checks, and a 13-tool MCP server — free forever with unlimited read-only viewers.',
     primaryCta: {
       label: 'Try Live Demo Fleet',
       href: liveDemoUrl,
       external: true,
     },
     secondaryCta: {
-      label: 'Quickstart in 10s',
+      label: 'Quickstart',
       href: '#quickstart',
       external: false,
     },
@@ -531,12 +560,12 @@ export const siteCopy: SiteCopy = {
 
   metrics: [
     {
-      value: '14 MB',
+      value: '16 MB',
       label: 'Static Go binary',
       detail: 'CGO_ENABLED=0, embedded UI & SQLite WAL',
     },
     {
-      value: '~20 MB',
+      value: '< 20 MB',
       label: 'Idle hub memory',
       detail: '3 clusters loaded, zero CRDs or operators',
     },
@@ -551,6 +580,63 @@ export const siteCopy: SiteCopy = {
       detail: 'Read-only annotated tools, guided prompts & deep UI links',
     },
   ],
+
+  specs: {
+    id: 'specs',
+    eyebrow: 'Specifications & pricing · Updated 2026',
+    title: 'Verified specs for a lightweight Rancher alternative',
+    subtitle:
+      'kfleet is a multi-cluster Kubernetes dashboard, single binary Kubernetes control plane, and read-only Kubernetes MCP server with a zero kubeconfig hub architecture.',
+    updatedLabel: `Updated 2026 · ${releaseTag} · Verified against source manifests and Helm charts`,
+    columns: ['Specification', 'kfleet', 'Verified details'],
+    rows: [
+      {
+        specification: 'Pricing & license',
+        value: '$0 / Free / Open Source (Apache 2.0)',
+        notes: 'Full feature set under Apache License 2.0 — no paid tiers, no per-cluster or per-seat fees.',
+      },
+      {
+        specification: 'Single-binary footprint',
+        value: '16 MB Go binary + SQLite (WAL)',
+        notes: 'Static CGO_ENABLED=0 binary with embedded React UI; under 20 MB idle RAM (3 clusters); zero CRDs, operators, or external DBs.',
+      },
+      {
+        specification: 'Network & firewall posture',
+        value: 'Zero inbound firewall ports',
+        notes: 'Outbound-only agents initiate HTTPS (15s heartbeats, 30s snapshots) and reverse WebSocket connections from NAT or edge clusters.',
+      },
+      {
+        specification: 'Hub cluster credentials',
+        value: 'Zero kubeconfigs on the hub',
+        notes: 'Zero kubeconfig architecture — no stored kubeconfigs, certificates, or cluster tokens; hub Helm chart sets automountServiceAccountToken: false.',
+      },
+      {
+        specification: 'Agent RBAC scope',
+        value: '3 read-only RBAC rules',
+        notes: 'list pods/services/nodes/events/namespaces, list apps/deployments, and get pods/log. No Secrets, no ConfigMaps, zero write verbs.',
+      },
+      {
+        specification: 'Built-in Kubernetes MCP server',
+        value: '13 read-only MCP tools (stdio)',
+        notes: 'Ships in kfleet mcp and hub mcp for Claude Desktop, Claude Code, Cursor, and Codex using a read_only hub account.',
+      },
+      {
+        specification: 'Logs, drift & offline history',
+        value: 'Reverse-WebSocket SSE logs + 7 drift checks',
+        notes: 'Live and previous=true pod logs (512-line buffer), 90-day SQLite operational timeline, HMAC-SHA256 webhooks, Prometheus /metrics.',
+      },
+      {
+        specification: 'Default Helm requests',
+        value: 'Hub: 100m / 128Mi · Agent: 50m / 64Mi',
+        notes: 'Single-replica hub Deployment with 1Gi PVC for SQLite; one lightweight agent Deployment per observed cluster.',
+      },
+      {
+        specification: 'Release & live demo',
+        value: `${releaseTag} · Updated 2026`,
+        notes: 'Hosted read-only demo at kfleet.sullylab.de (HTTP 405 on writes, no login) · local Docker demo · Homebrew + kind stack.',
+      },
+    ],
+  },
 
   features: {
     id: 'features',
@@ -682,11 +768,11 @@ export const siteCopy: SiteCopy = {
         'Deep UI links from every MCP diagnostic',
         'Unlimited read-only viewers ($0/seat)',
       ],
-      artifactFilename: 'kfleet-snapshot-demo-eu-west.html',
+      artifactFilename: 'kfleet-demo-eu-west-snapshot.html',
       artifactMeta: 'Self-contained · zero install · read-only',
-      artifactCluster: 'demo-eu-west · Degraded (v1.31.2)',
+      artifactCluster: 'demo-eu-west · Degraded (v1.30.8)',
       artifactFinding: 'ledger-api-6f75-demo · CrashLoopBackOff (7 restarts)',
-      artifactPolicy: '2 policy findings · workload-availability, kubernetes-version-consistency',
+      artifactNodes: '1 of 2 nodes not ready · demo-bravo-worker-1',
       artifactDeepLink: `${liveDemoUrl}/clusters/demo-cluster-bravo`,
       seatBadge: 'Unlimited read-only viewers · zero per-seat tax',
     },
@@ -697,14 +783,14 @@ export const siteCopy: SiteCopy = {
     eyebrow: 'Model Context Protocol',
     title: 'Give AI clients fleet visibility without kubeconfig sprawl',
     subtitle:
-      'Ship 13 read-only Kubernetes diagnostic tools, guided MCP prompts, and deep UI links inside kfleet mcp (Homebrew) and hub mcp (Releases / Docker). Every tool carries readOnlyHint annotations for zero-nag AI auto-approval — or try it right now with zero credentials against the hosted demo.',
+      'Ship 13 read-only Kubernetes diagnostic tools, guided MCP prompts, and deep UI links inside kfleet mcp (Homebrew) and hub mcp (Releases / Docker). Every tool carries readOnlyHint annotations, so clients that honor them can skip approval prompts — or try it right now with zero credentials against the hosted demo.',
     highlights: [
       {
         label: '13 read-only tools',
         detail: 'Clusters, pods, deployments, services, logs, policy drift & alerts',
       },
       {
-        label: 'Zero-nag auto-approval',
+        label: 'Read-only annotations',
         detail: 'MCP readOnlyHint=true & destructiveHint=false annotations on every tool',
       },
       {
@@ -822,7 +908,7 @@ export const siteCopy: SiteCopy = {
   architecture: {
     id: 'architecture',
     eyebrow: 'Architecture',
-    title: 'One 14 MB boundary between your fleet and every client',
+    title: 'One 16 MB boundary between your fleet and every client',
     subtitle:
       'No management cluster, no CRDs, no cert-manager, and no inbound firewall rules to your cluster API servers.',
     pillars: [
@@ -842,121 +928,121 @@ export const siteCopy: SiteCopy = {
         index: '03',
         title: 'Operational history survives outages',
         description:
-          'SQLite in WAL mode persists each cluster’s latest snapshot alongside a 90-day operational timeline that survives disconnects and cluster deletion, marking clusters stale after 3 missed heartbeat intervals.',
+          'SQLite in WAL mode persists each cluster’s latest snapshot alongside a 90-day operational timeline that survives disconnects and cluster deletion, marking a cluster unreachable 90 to 120 seconds after its last heartbeat.',
       },
     ],
     topologyCaption:
-      'One 14 MB Go hub + SQLite. One 3-rule read-only outbound agent per cluster.',
+      'One 16 MB Go hub + SQLite. One 3-rule read-only outbound agent per cluster.',
   },
 
   comparison: {
     id: 'compare',
     eyebrow: 'Comparison',
-    title: 'A deliberately smaller surface',
+    title: 'How kfleet compares to Rancher, Lens, k9s, Argo CD, and Headlamp',
     subtitle:
-      'Built for zero-install fleet visibility, safe read-only MCP diagnostics, and unlimited read-only viewers — not cluster provisioning or day-2 mutations.',
+      'Read-only multi-cluster visibility and safe MCP diagnostics in a single Go + SQLite binary — without cluster-admin agents, heavy management planes, or kubeconfig sprawl.',
     footnote:
-      'Competitor details checked December 2026. If a cell is out of date, please open an issue on GitHub.',
+      'Choose Rancher or Argo CD when you need cluster lifecycle provisioning or GitOps mutations. Open an issue on GitHub if any cell is out of date.',
+    quickDeploy: {
+      label: 'Local 3-cluster deploy (Homebrew + kind)',
+      command: 'brew install --cask 1solomonwakhungu/tap/kfleet && kfleet quickstart',
+    },
     columns: [
       'Capability',
       'kfleet',
       'Rancher',
-      'Lens',
+      'Lens / Freelens',
+      'k9s',
+      'Argo CD',
       'Headlamp',
-      'OCM',
-      'Kubeconfig MCP servers',
     ],
     rows: [
       {
-        capability: 'Central footprint',
+        capability: 'Primary role',
         values: [
-          '1 Go binary + SQLite',
-          'Dedicated K8s cluster',
-          'None',
-          'None, or in-cluster app',
-          'Operator + controllers',
-          'Local/in-cluster process',
+          'Read-only multi-cluster dashboard & MCP diagnostics',
+          'Full cluster lifecycle & multi-cluster management',
+          'Desktop Kubernetes IDE',
+          'Terminal UI for interactive cluster ops',
+          'GitOps continuous delivery & sync',
+          'Extensible Kubernetes web & desktop UI',
         ],
       },
       {
-        capability: 'In-cluster footprint',
+        capability: 'RAM & binary footprint',
         values: [
-          '1 agent (3 read rules)',
-          'cluster-admin agent',
-          'None',
-          'None',
-          'Klusterlet agents',
-          'None',
+          '16 MB Go binary + SQLite (under 20 MB idle RAM in demo mode)',
+          'Dedicated K8s management cluster',
+          'Electron desktop app',
+          'Local Go CLI binary',
+          'Multi-component K8s stack',
+          'Lightweight Go backend + web/desktop UI',
         ],
       },
       {
-        capability: 'Central/laptop kubeconfigs',
+        capability: 'Multi-cluster zero-kubeconfig model',
         values: [
-          'None',
-          'Central proxy',
-          'Per-user kubeconfig',
-          'Per-user kubeconfig',
-          'Agents pull work',
-          'Required on client/host',
+          'Yes — zero kubeconfigs; outbound agents over HTTPS/WS',
+          'Central proxy + downstream cluster-admin agent',
+          'No — per-user local kubeconfigs (paid Lens can connect through an outbound agent)',
+          'No — per-user local kubeconfig contexts',
+          'No — stores cluster credentials in control plane',
+          'Per-user kubeconfigs or in-cluster SA',
         ],
       },
       {
-        capability: 'Can mutate clusters',
-        values: ['No', 'Yes', 'Yes', 'Yes', 'Yes', 'Depends on RBAC'],
-      },
-      {
-        capability: 'Offline cluster history',
+        capability: 'Security & RBAC posture',
         values: [
-          'Last snapshot + 90d timeline',
-          'Last status',
-          'None',
-          'None',
-          'Last status',
-          'None',
+          'Strict read-only (3 RBAC rules, no Secrets, zero writes)',
+          'Full read/write (cluster-admin agent)',
+          'Inherits user kubeconfig RBAC (read/write)',
+          'Inherits user kubeconfig RBAC (read/write)',
+          'Write/sync RBAC to reconcile manifests',
+          'Inherits user RBAC (read/write)',
         ],
       },
       {
-        capability: 'AI / MCP interface',
+        capability: 'Built-in MCP server',
         values: [
-          '13 read-only tools + guided prompts + auto-approve annotations',
-          'Liz + MCP (Prime)',
-          'Prism + MCP (proprietary)',
-          'AI Assistant plugin',
-          'Community MCP servers',
-          'MCP only (no UI/alerts/drift)',
+          'Yes — 13 read-only MCP tools (Claude, Cursor, Codex)',
+          'Liz + MCP (Rancher Prime)',
+          'Prism + MCP (commercial Lens) / None (Freelens)',
+          'None built in',
+          'External / community MCP servers',
+          'None built in (AI Assistant plugin is an MCP client)',
         ],
       },
       {
-        capability: 'Team sharing & viewers',
+        capability: 'Offline history & drift checks',
         values: [
-          'Unlimited read-only viewers ($0/seat) + HTML snapshots',
-          'Self-hosted / Prime per-node',
-          'Per-seat subscription',
-          'Free (per-user kubeconfig)',
-          'Cluster operators only',
-          'Per-laptop local setup',
+          'Last snapshot + 90-day SQLite timeline + 7 drift checks',
+          'Last cluster status + Fleet drift detection for GitOps apps',
+          'None (live-pull only)',
+          'None (live-pull only)',
+          'Git-to-cluster sync drift for managed apps',
+          'None (live-pull only)',
         ],
       },
       {
-        capability: 'Zero-install evaluation',
+        capability: 'Pricing & license',
         values: [
-          'Hosted live demo + demo MCP hub',
-          'Cluster install required',
-          'Desktop app install',
-          'Local or cluster install',
-          'Cluster install required',
-          'Local install + kubeconfig',
+          '$0 / Free / Open Source (Apache 2.0)',
+          'Apache 2.0 core / Prime enterprise add-ons',
+          'Proprietary free/paid (Lens) / MIT (Freelens)',
+          '$0 / Apache 2.0',
+          '$0 / Apache 2.0 (CNCF)',
+          '$0 / Apache 2.0 (CNCF)',
         ],
       },
       {
-        capability: 'License',
+        capability: 'Quickstart / deploy',
         values: [
-          'Apache 2.0',
-          'Apache 2.0',
-          'Proprietary / free tier',
-          'Apache 2.0',
-          'Apache 2.0',
-          'Varies',
+          'docker run demo or brew + kfleet quickstart',
+          'Helm on a management cluster (cert-manager for default certs)',
+          'Desktop installer + kubeconfig import',
+          'brew install k9s + existing kubeconfig',
+          'kubectl apply / Helm + Git repo & App CRDs',
+          'Desktop app or Helm chart',
         ],
       },
     ],
@@ -965,14 +1051,14 @@ export const siteCopy: SiteCopy = {
   quickstart: {
     id: 'quickstart',
     eyebrow: 'Quickstart',
-    title: 'Try it in seconds',
+    title: 'Try it now',
     subtitle:
       'Explore the hosted demo immediately, spin up a local Docker container with no Kubernetes, launch three kind clusters via Homebrew, or deploy with Helm.',
     tabs: [
       {
         id: 'live',
         label: 'Live demo',
-        badge: '0s',
+        badge: 'Hosted',
         title: 'Explore the hosted synthetic fleet',
         description:
           'Open the read-only demo in your browser or connect your MCP client right now — zero logins, zero kubeconfigs, HTTP 405 on all writes.',
@@ -1008,7 +1094,7 @@ export const siteCopy: SiteCopy = {
       {
         id: 'brew',
         label: 'Homebrew + kind',
-        badge: '60s',
+        badge: '3 clusters',
         title: 'Boot three real local kind clusters',
         description:
           'Installs the kfleet CLI (quickstart + read-only MCP server) with kind, kubectl, and helm, then deploys the released hub and three agents locally.',
@@ -1075,30 +1161,31 @@ helm upgrade --install kfleet-hub \\
     eyebrow: 'Honest scope',
     title: 'When to pick something else',
     subtitle:
-      'kfleet is intentionally narrow. Use the right tool when you need mutations or active-active HA.',
+      'kfleet is intentionally narrow and read-only. Pick Rancher, Argo CD, or an interactive client when you need mutations or active-active HA.',
     items: [
       {
-        scenario: 'Cluster provisioning, GitOps, or workload deployment',
-        recommendation: 'Use Rancher, ArgoCD, Flux, or OCM.',
-        reason: 'kfleet never writes to Kubernetes clusters.',
+        scenario: 'Full cluster lifecycle, provisioning, or day-2 mutations',
+        recommendation: 'Use Rancher, Cluster API, or OCM.',
+        reason:
+          'Rancher manages node pools, RBAC sync, and cluster mutations with a downstream cluster-admin agent. kfleet never writes to Kubernetes clusters.',
+      },
+      {
+        scenario: 'GitOps continuous delivery and automated reconciliation',
+        recommendation: 'Use Argo CD or Flux.',
+        reason:
+          'Argo CD reconciles manifests from Git into clusters. kfleet detects 7 read-only drift and policy conditions without auto-mutating workloads.',
       },
       {
         scenario: 'Interactive debugging (exec, port-forward, editing YAML)',
-        recommendation: 'Use k9s, Lens/Freelens, Headlamp, or kubectl.',
+        recommendation: 'Use k9s, Lens / Freelens, Headlamp, or kubectl.',
         reason:
-          'kfleet focuses on fleet visibility, drift checks, and log inspection rather than interactive cluster mutation.',
+          'kfleet focuses on zero-kubeconfig fleet visibility, drift checks, and pod log inspection rather than interactive cluster mutation.',
       },
       {
-        scenario: 'Multi-replica HA control plane',
-        recommendation: 'Use a clustered management plane with external storage.',
+        scenario: 'Multi-replica active-active HA or broad CRD platforms',
+        recommendation: 'Use a clustered management plane backed by external storage.',
         reason:
-          'The hub is a single replica on SQLite. A hub outage interrupts visibility (never your workloads), but it is not active-active HA.',
-      },
-      {
-        scenario: 'Broad CRD or custom resource inventory',
-        recommendation: 'Use a full resource indexer or cluster console.',
-        reason:
-          'The agent collects 6 core resource types (pods, deployments, services, nodes, namespaces, events) plus pods/log to keep RBAC minimal.',
+          'The kfleet hub runs as a single replica on SQLite, so a hub outage interrupts visibility, never your workloads. It collects 6 core resource types plus pods/log to keep RBAC at 3 read-only rules.',
       },
     ],
   },
@@ -1108,25 +1195,37 @@ helm upgrade --install kfleet-hub \\
     eyebrow: 'FAQ',
     title: 'Engineering questions, answered directly',
     subtitle:
-      'Security boundaries, storage trade-offs, NAT log streaming, and production deployment details.',
+      'Security boundaries, incumbent trade-offs, storage design, NAT log streaming, and MCP setup.',
     items: [
       {
         id: 'why-no-kubeconfigs',
         question: 'Why does kfleet never store kubeconfigs?',
         answer:
-          'Every cluster runs an outbound-only agent that initiates HTTPS and WebSocket connections to the hub after operator or admin approval. Because the hub never dials into Kubernetes API servers, it holds zero kubeconfigs, service account tokens, or cluster certificates — and private or edge clusters never need inbound firewall rules.',
+          'Every cluster runs an outbound-only agent that initiates HTTPS and WebSocket connections to the hub after operator or admin approval. Because the hub never dials into Kubernetes API servers, it holds zero kubeconfigs, service account tokens, or cluster certificates — and private or edge clusters never need inbound firewall ports.',
       },
       {
         id: 'can-it-mutate-or-read-secrets',
         question: 'Can kfleet or an AI client modify my clusters or read Secrets?',
         answer:
-          'No. The agent ClusterRole grants exactly three read-only rules: list on pods, services, nodes, events, namespaces, and deployments, plus get on pods/log. It cannot read Secrets or ConfigMaps and has no write verbs. MCP clients only talk to the hub through 13 read-only tools annotated with readOnlyHint=true as a read_only user (or anonymously against demo mode).',
+          'No. The agent ClusterRole grants exactly 3 read-only RBAC rules: list on pods, services, nodes, events, namespaces, and deployments, plus get on pods/log. It cannot read Secrets or ConfigMaps and has no write verbs. MCP clients only talk to the hub through 13 read-only tools as a read_only user (or anonymously against demo mode).',
+      },
+      {
+        id: 'compare-rancher-lens-k9s-argocd',
+        question: 'How does kfleet compare to Rancher, Lens, k9s, Argo CD, and Headlamp?',
+        answer:
+          'kfleet is a 16 MB single binary Kubernetes control plane built strictly for read-only multi-cluster visibility and MCP diagnostics with zero stored kubeconfigs. Choose Rancher when you need full cluster lifecycle provisioning and day-2 mutations, Argo CD when you need GitOps deployment reconciliation, and k9s, Lens / Freelens, or Headlamp when you need interactive exec, port-forwarding, or live YAML edits.',
+      },
+      {
+        id: 'mcp-claude-cursor-codex',
+        question: 'Can I use kfleet as a read-only Kubernetes MCP server with Claude, Cursor, and Codex?',
+        answer:
+          'Yes. Both the kfleet CLI (kfleet mcp via Homebrew) and the hub binary (hub mcp from GitHub Releases or Docker) include a built-in stdio MCP server exposing 13 read-only tools, including list_clusters, get_pods, get_deployments, get_pod_logs, get_policy_results, get_alerts, and diagnose_cluster, plus 3 guided prompts and 2 resources. AI clients authenticate to the hub as a read_only user — never with a kubeconfig.',
       },
       {
         id: 'why-sqlite',
         question: 'Why SQLite instead of Postgres or a management cluster?',
         answer:
-          'Shipping a single static Go binary (CGO_ENABLED=0) with SQLite in WAL mode eliminates management clusters, CRDs, operators, and external database maintenance while idling around ~20 MB of memory. One file stores latest snapshots, a 90-day append-only operational timeline, alert state, and the audit log.',
+          'Shipping a single static Go binary (CGO_ENABLED=0) with SQLite in WAL mode eliminates management clusters, CRDs, operators, and external database maintenance while idling under 20 MB of memory. One file stores latest snapshots, a 90-day append-only operational timeline, alert state, and the audit log.',
       },
       {
         id: 'how-pod-logs-work',
@@ -1136,30 +1235,30 @@ helm upgrade --install kfleet-hub \\
       },
       {
         id: 'how-to-test-mcp',
-        question: 'How do I test MCP without setting up a cluster first?',
+        question: 'How do I test kfleet and its MCP server?',
         answer:
-          'Point your MCP client at the hosted read-only demo at https://kfleet.sullylab.de with no username or password using KFLEET_HUB_URL=https://kfleet.sullylab.de kfleet mcp (or claude mcp add). You can also run the hub locally in demo mode with Docker in 10 seconds.',
+          `Open the hosted read-only demo at https://kfleet.sullylab.de or connect MCP with zero credentials using KFLEET_HUB_URL=https://kfleet.sullylab.de kfleet mcp. Locally, run the 10-second Docker demo (docker run --rm -p 8080:8080 -e KFLEET_DEMO_MODE=true ghcr.io/1solomonwakhungu/kfleet/hub:${releaseTag}) or create three real local kind clusters with brew install --cask 1solomonwakhungu/tap/kfleet && kfleet quickstart.`,
       },
       {
         id: 'license-and-production',
-        question: 'What license is kfleet under, and how many read-only viewers can we invite?',
+        question: 'What does kfleet cost, what license is it under, and how is it deployed in production?',
         answer:
-          'kfleet is open source under the Apache License 2.0 — free forever with unlimited read-only viewers and zero per-seat tax, so SREs can share incident links and self-contained HTML snapshots with app engineers, QA, and EMs without billing or security risk. In production, install the hub once via the kfleet-hub OCI Helm chart (or run the static binary/container on a VM) with SQLite persistence enabled, then deploy kfleet-agent in each cluster.',
+          'kfleet is $0, free, and open source under the Apache License 2.0 with no enterprise paywalls or per-cluster fees. In production, install the hub once via the kfleet-hub OCI Helm chart (or run the static binary/container on a VM) with SQLite persistence enabled, then deploy kfleet-agent in each cluster using existing Kubernetes Secrets and custom CA bundles as needed.',
       },
     ],
   },
 
   cta: {
-    headline: 'See every cluster in 10 seconds. Share with your whole team for $0.',
+    headline: 'See a demo fleet right now. Share with your whole team for $0.',
     description:
-      'Explore the hosted 3-cluster synthetic fleet with zero install, connect Claude Code, Cursor, Claude Desktop, or Codex to the instant demo MCP hub, or self-host in 10 seconds.',
+      'Explore the hosted 3-cluster synthetic fleet with zero install, connect Claude Code, Cursor, Claude Desktop, or Codex to the instant demo MCP hub, or install it with Helm.',
     primaryCta: {
       label: 'Try Live Demo Fleet',
       href: liveDemoUrl,
       external: true,
     },
     secondaryCta: {
-      label: 'Quickstart in 10s',
+      label: 'Quickstart',
       href: '#quickstart',
       external: false,
     },
@@ -1174,15 +1273,17 @@ helm upgrade --install kfleet-hub \\
 
   footer: {
     tagline:
-      'Read-only multi-cluster Kubernetes visibility & MCP diagnostics in a single 14 MB Go + SQLite binary.',
-    copyright: 'kfleet · Apache License 2.0 · 2026',
+      'Read-only multi-cluster Kubernetes visibility & MCP diagnostics in a single 16 MB Go + SQLite binary.',
+    copyright: 'kfleet · Apache License 2.0 · Updated 2026',
     columns: [
       {
         title: 'Product',
         links: [
           { label: 'Live demo', href: liveDemoUrl, external: true },
+          { label: 'Specs & pricing', href: '#specs', external: false },
           { label: 'Features', href: '#features', external: false },
           { label: 'MCP server', href: '#mcp', external: false },
+          { label: 'Compare', href: '#compare', external: false },
           { label: 'Quickstart', href: '#quickstart', external: false },
           { label: `Release ${releaseTag}`, href: releaseUrl, external: true },
         ],
@@ -1202,6 +1303,7 @@ helm upgrade --install kfleet-hub \\
         title: 'Project',
         links: [
           { label: 'GitHub', href: repoUrl, external: true },
+          { label: 'Harlo', href: harloUrl, external: true },
           { label: 'Discussions', href: `${repoUrl}/discussions`, external: true },
           { label: 'Issues', href: `${repoUrl}/issues`, external: true },
           { label: 'Contributing', href: `${repoUrl}/blob/main/CONTRIBUTING.md`, external: true },

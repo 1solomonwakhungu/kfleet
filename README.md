@@ -7,7 +7,7 @@
 
 # kfleet
 
-> Read-only multi-cluster Kubernetes visibility and MCP diagnostics in a single 14 MB Go + SQLite binary — without handing anyone (or any AI client) a kubeconfig.
+> Read-only multi-cluster Kubernetes visibility and 13-tool MCP server in a single 16 MB Go + SQLite binary — zero kubeconfigs on the hub, 3-rule read-only outbound agents, live pod logs, and drift checks (Apache 2.0).
 
 [![CI](https://github.com/1solomonwakhungu/kfleet/actions/workflows/ci.yml/badge.svg)](https://github.com/1solomonwakhungu/kfleet/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/1solomonwakhungu/kfleet)](https://github.com/1solomonwakhungu/kfleet/releases)
@@ -15,7 +15,15 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/1solomonwakhungu/kfleet)](https://goreportcard.com/report/github.com/1solomonwakhungu/kfleet)
 [![GHCR](https://img.shields.io/badge/GHCR-kfleet%2Fhub-blue?logo=github)](https://github.com/1solomonwakhungu/kfleet/pkgs/container/kfleet%2Fhub)
 
-kfleet is a lightweight, read-only control plane for a fleet of Kubernetes clusters. One small outbound-only agent per cluster reports state to a single Go hub. The hub serves an embedded web UI, a REST API, live pod log streaming, cross-cluster drift checks, signed health alerts, and a read-only Model Context Protocol (MCP) server — all backed by one SQLite file.
+**kfleet** ([kfleet.harlo.dev](https://kfleet.harlo.dev)) is a lightweight, read-only control plane for a fleet of Kubernetes clusters. One small outbound-only agent per cluster reports state to a single 16 MB Go hub. The hub serves an embedded web UI, a REST API, live reverse-WebSocket pod log streaming, 7 cross-cluster drift checks, HMAC-SHA256-signed health alerts, and a built-in 13-tool read-only Model Context Protocol (MCP) server for Claude, Cursor, and Codex — all backed by one SQLite file.
+
+- **Pricing & license:** `$0` / Free / Open Source (**Apache License 2.0**, no enterprise paywall or per-cluster fees)
+- **Footprint:** **16 MB** static Go binary (`CGO_ENABLED=0`) + embedded React UI + SQLite (WAL); **under 20 MB** idle RAM in demo mode (3 clusters); zero CRDs or operators
+- **Network posture:** **Zero inbound firewall ports** on managed clusters (outbound-only HTTPS + reverse WebSocket across NAT/edge)
+- **Cluster credentials:** **Zero kubeconfigs** stored on the hub or laptops (`automountServiceAccountToken: false` on hub chart)
+- **Agent RBAC:** **3 read-only RBAC rules** (`list` pods/services/nodes/events/namespaces, `list` deployments, `get` `pods/log`; no `Secrets`, no `ConfigMaps`, zero write verbs)
+- **Built-in MCP server:** **13 read-only MCP tools** (`kfleet mcp` / `hub mcp`) for Claude Desktop, Claude Code, Cursor, and Codex
+- **Quickstart:** Hosted live demo · Docker demo · 3-cluster local `kind` stack via Homebrew · OCI Helm charts
 
 <p align="center">
   <a href="https://kfleet.sullylab.de">
@@ -24,13 +32,17 @@ kfleet is a lightweight, read-only control plane for a fleet of Kubernetes clust
 </p>
 
 <p align="center">
+  <a href="https://kfleet.harlo.dev"><strong>Website</strong></a>
+  ·
   <a href="https://kfleet.sullylab.de"><strong>Try the live demo</strong></a> (synthetic data, read-only)
   ·
-  <a href="#try-it-in-30-seconds">Run locally in 30s</a>
+  <a href="#try-it-in-30-seconds">Run locally</a>
   ·
   <a href="#install-with-helm">Install with Helm</a>
   ·
   <a href="#use-it-from-an-ai-client-mcp">MCP setup</a>
+  ·
+  <a href="#at-a-glance">Compare vs Rancher / Lens / k9s / Argo CD</a>
   ·
   <a href="docs/README.md">Docs</a>
 </p>
@@ -52,9 +64,9 @@ The recording shows the hub running in [demo mode](docs/public-demo.md) with thr
 
 Rancher, Open Cluster Management (OCM), Lens, Headlamp, `k9s`, and kubeconfig-based Kubernetes MCP servers are great tools that do more than kfleet does. kfleet is built for one specific job: **let engineers and AI clients see across a fleet of clusters without running a heavy management platform, exposing private cluster APIs, or widening write/secret access.**
 
-### 1. The hub is one 14 MB process
+### 1. The hub is one 16 MB process
 
-The hub is a single static Go binary (`CGO_ENABLED=0`) with the React UI embedded and SQLite (WAL mode) as its only store. In demo mode with three clusters loaded it idles at ~20 MB of memory. No management cluster, no CRDs, no cert-manager, and no operators — run it as a Kubernetes Deployment, a container, or a plain binary on a VM.
+The hub is a single static Go binary (`CGO_ENABLED=0`) with the React UI embedded and SQLite (WAL mode) as its only store. In demo mode with three clusters loaded it idles under 20 MB of memory. No management cluster, no CRDs, no cert-manager, and no operators — run it as a Kubernetes Deployment, a container, or a plain binary on a VM.
 
 ### 2. Zero kubeconfigs centrally — 3-rule read-only agent RBAC
 
@@ -87,24 +99,25 @@ Live-pull tools like Lens, Headlamp, and `k9s` show nothing when a cluster API s
 
 ### At a glance
 
-| | kfleet | Rancher | Lens | Headlamp | OCM | Kubeconfig MCP servers |
+| Capability | kfleet | Rancher | Lens / Freelens | k9s | Argo CD | Headlamp |
 | --- | --- | --- | --- | --- | --- | --- |
-| Central footprint | 1 Go binary + SQLite | Dedicated K8s cluster | None | None, or in-cluster app | Operator + controllers | Local/in-cluster process |
-| In-cluster footprint | 1 agent (3 read rules) | `cluster-admin` agent | None | None | Klusterlet agents | None |
-| Central/laptop kubeconfigs | **None** | Central proxy | Per-user kubeconfig | Per-user kubeconfig | Agents pull work | Required on client/host |
-| Can mutate clusters | **No** | Yes | Yes | Yes | Yes | Depends on RBAC |
-| Offline cluster history | Last snapshot + 90d timeline | Last status | None | None | Last status | None |
-| AI / MCP interface | Read-only MCP built in (13 tools, 3 prompts, 2 resources) | Liz + MCP (Prime) | Prism + MCP (proprietary) | AI Assistant plugin | Community MCP servers | MCP only (no UI/alerts/drift) |
-| License | Apache 2.0 | Apache 2.0 | Proprietary / free tier | Apache 2.0 | Apache 2.0 | Varies |
+| Primary role | Read-only multi-cluster dashboard & MCP diagnostics | Full cluster lifecycle & multi-cluster management | Desktop Kubernetes IDE | Terminal UI for interactive cluster ops | GitOps continuous delivery & sync | Extensible Kubernetes web & desktop UI |
+| RAM & binary footprint | **16 MB Go binary + SQLite (under 20 MB idle RAM in demo mode)** | Dedicated K8s management cluster | Electron desktop app | Local Go CLI binary | Multi-component K8s stack | Lightweight Go backend + web/desktop UI |
+| Multi-cluster zero-kubeconfig model | **Yes — zero kubeconfigs; outbound agents over HTTPS/WS** | Central proxy + downstream `cluster-admin` agent | No — per-user local kubeconfigs (paid Lens can connect through an outbound agent) | No — per-user local kubeconfig contexts | No — stores cluster credentials in control plane | Per-user kubeconfigs or in-cluster SA |
+| Security & RBAC posture | **Strict read-only (3 RBAC rules, no Secrets, zero writes)** | Full read/write (`cluster-admin` agent) | Inherits user kubeconfig RBAC (read/write) | Inherits user kubeconfig RBAC (read/write) | Write/sync RBAC to reconcile manifests | Inherits user RBAC (read/write) |
+| Built-in MCP server | **Yes — 13 read-only MCP tools (Claude, Cursor, Codex)** | Liz + MCP (Rancher Prime) | Prism + MCP (commercial Lens) / None (Freelens) | None built in | External / community MCP servers | None built in (AI Assistant plugin is an MCP client) |
+| Offline history & drift checks | **Last snapshot + 90-day SQLite timeline + 7 drift checks** | Last cluster status + Fleet drift detection for GitOps apps | None (live-pull only) | None (live-pull only) | Git-to-cluster sync drift for managed apps | None (live-pull only) |
+| Pricing & license | **$0 / Free / Open Source (Apache 2.0)** | Apache 2.0 core / Prime enterprise add-ons | Proprietary free/paid (Lens) / MIT (Freelens) | $0 / Apache 2.0 | $0 / Apache 2.0 (CNCF) | $0 / Apache 2.0 (CNCF) |
+| Quickstart / deploy | **`docker run` demo or `brew` + `kfleet quickstart`** | Helm on a management cluster (cert-manager for default certs) | Desktop installer + kubeconfig import | `brew install k9s` + existing kubeconfig | `kubectl apply` / Helm + Git repo & App CRDs | Desktop app or Helm chart |
 
-*Competitor details checked November 2026. If a cell is out of date, please open an issue.*
+*If a cell is out of date, please open an issue.*
 
 ### When to pick something else
 
-- **Cluster provisioning, GitOps, or workload deployment:** Use Rancher, ArgoCD, Flux, or OCM. kfleet never writes to clusters.
-- **Interactive debugging (`exec`, port-forward, editing YAML):** Use `k9s`, Lens/Freelens, Headlamp, or `kubectl`.
-- **Multi-replica HA control plane:** The hub is a single replica on SQLite. A hub outage interrupts visibility (never your workloads), but it is not active-active HA.
-- **Broad CRD / resource inventory:** The agent currently collects `pods`, `deployments`, `services`, `nodes`, `namespaces`, `events`, and `pods/log`.
+- **Full cluster lifecycle, provisioning, or day-2 mutations:** Use **Rancher**, Cluster API, or OCM. Rancher manages node pools, RBAC sync, and cluster mutations with a downstream `cluster-admin` agent; kfleet never writes to clusters.
+- **GitOps continuous delivery and automated reconciliation:** Use **Argo CD** or Flux. kfleet detects 7 read-only drift and policy conditions without auto-mutating workloads.
+- **Interactive debugging (`exec`, port-forward, editing YAML):** Use **`k9s`**, **Lens / Freelens**, **Headlamp**, or `kubectl`.
+- **Multi-replica active-active HA or broad CRD platforms:** Use a clustered management plane backed by external storage. The kfleet hub is a single replica on SQLite, so a hub outage interrupts visibility (never your workloads). It collects `pods`, `deployments`, `services`, `nodes`, `namespaces`, `events`, and `pods/log` to keep agent RBAC at 3 read-only rules.
 
 ## Architecture
 
@@ -493,4 +506,8 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the PR flo
 
 ## License
 
-kfleet is licensed under the [Apache License 2.0](LICENSE).
+kfleet is licensed under the [Apache License 2.0](LICENSE) (`$0`, free and open source).
+
+---
+
+[kfleet.harlo.dev](https://kfleet.harlo.dev) · [Live Demo](https://kfleet.sullylab.de) · Built by [Harlo](https://harlo.dev)
