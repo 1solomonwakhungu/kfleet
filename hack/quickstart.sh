@@ -29,7 +29,7 @@ if helm status kfleet-hub --kube-context kind-kfleet-1 &>/dev/null; then
 fi
 
 for i in $(seq 1 "$CLUSTERS"); do
-    if kind get clusters 2>/dev/null | grep -q "kfleet-$i"; then
+    if kind get clusters 2>/dev/null | grep -qx "kfleet-$i"; then
         echo "Cluster kfleet-$i already exists, skipping."
     else
         echo "Creating kind cluster kfleet-$i..."

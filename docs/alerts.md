@@ -168,7 +168,7 @@ curl --fail -sS -o /dev/null "$hub/api/v1/agents/heartbeat" \
   -d "{\"clusterId\":\"$cluster\",\"nodeCount\":3,\"healthyNodes\":2}"
 ```
 
-The receiver rejects the first two attempts and accepts the third about two seconds later. Inspect accepted attempts:
+The receiver rejects the first two attempts and accepts the third about four seconds after the alert. Inspect all attempts, including the rejected ones:
 
 ```bash
 curl --fail http://127.0.0.1:9099/received
