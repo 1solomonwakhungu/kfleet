@@ -12,3 +12,7 @@
   font-size: var(--text-body-size-small, 12px);
   color: var(--fgColor-success);
 }
+
+.failed {
+  color: var(--fgColor-danger);
+}

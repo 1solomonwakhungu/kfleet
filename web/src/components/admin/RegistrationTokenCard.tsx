@@ -22,6 +22,7 @@ export function RegistrationTokenCard() {
   const [error, setError] = useState<string | null>(null)
   const [token, setToken] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
 
   const rotate = useCallback(async () => {
     setPending(true)
@@ -30,6 +31,7 @@ export function RegistrationTokenCard() {
       const rotated = await adminApi.rotateRegistrationToken()
       setToken(rotated)
       setCopied(false)
+      setCopyFailed(false)
       setConfirming(false)
     } catch (caught) {
       if (!isAbortError(caught)) setError(messageFrom(caught, 'The registration token could not be rotated.'))
@@ -43,8 +45,10 @@ export function RegistrationTokenCard() {
     try {
       await navigator.clipboard.writeText(token)
       setCopied(true)
+      setCopyFailed(false)
     } catch {
       setCopied(false)
+      setCopyFailed(true)
     }
   }, [token])
 
@@ -92,6 +96,7 @@ export function RegistrationTokenCard() {
               {copied ? 'Copied' : 'Copy'}
             </Button>
           </div>
+          {copyFailed && <Text>The browser did not allow copying. Select the token and copy it by hand.</Text>}
         </div>
       )}
 

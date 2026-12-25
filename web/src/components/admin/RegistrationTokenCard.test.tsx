@@ -65,6 +65,20 @@ describe('RegistrationTokenCard', () => {
     expect(await screen.findByText('new-token-value')).toBeTruthy()
   })
 
+  it('says so when the browser refuses to copy the token', async () => {
+    // Browsers have no clipboard on http:// addresses other than localhost.
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined })
+    render(<RegistrationTokenCard />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rotate token' }))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rotate token' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy' }))
+
+    expect(await screen.findByText(/copy it by hand/)).toBeTruthy()
+    vi.unstubAllGlobals()
+  })
+
   it('surfaces the hub error message when rotation fails', async () => {
     vi.mocked(adminApi.rotateRegistrationToken).mockRejectedValue(
       new Error('failed to rotate registration token'),

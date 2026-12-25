@@ -47,6 +47,13 @@
   max-width: 28rem;
 }
 
+@media (max-width: 48rem) {
+  .alertCell {
+    width: 10rem;
+    min-width: 0;
+  }
+}
+
 .alertTitle {
   display: flex;
   flex-wrap: wrap;

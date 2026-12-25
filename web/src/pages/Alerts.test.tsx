@@ -69,9 +69,27 @@ describe('AlertsPage', () => {
     expect(screen.getByText('receiver returned 503')).toBeTruthy()
     expect(screen.getByText('1', { selector: 'p' })).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Acknowledge' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Acknowledge: production is degraded' }))
     await waitFor(() => expect(api.acknowledgeAlert).toHaveBeenCalledWith('alert-1'))
     expect(await screen.findAllByText('Acknowledged')).toHaveLength(3)
+  })
+
+  it('moves focus to the result after an acknowledgement', async () => {
+    render(<AlertsPage />, { wrapper: MemoryRouter })
+
+    const button = await screen.findByRole('button', { name: /^Acknowledge/ })
+    button.focus()
+    fireEvent.click(button)
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Acknowledged'))
+  })
+
+  it('does not claim there are no alerts when they cannot be loaded', async () => {
+    vi.mocked(api.listAlerts).mockRejectedValue(new Error('Failed to fetch'))
+    render(<AlertsPage />, { wrapper: MemoryRouter })
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Failed to fetch')
+    expect(screen.queryByText('No fleet health alerts')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Alert summary' }).textContent).not.toContain('0')
   })
 
   it('renders the affected cluster as a link to the cluster detail page', async () => {

@@ -57,6 +57,7 @@ export function UsersPage() {
   const [resetError, setResetError] = useState<string | null>(null)
   const [resetPassword, setResetPassword] = useState<{ username: string; password: string } | null>(null)
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
 
   const sortedUsers = useMemo(
     () => [...users].sort((a, b) => a.username.localeCompare(b.username)),
@@ -110,6 +111,7 @@ export function UsersPage() {
       await adminApi.resetUserPassword(pendingReset.id, input)
       setResetPassword({ username: pendingReset.username, password: newPassword })
       setCopied(false)
+      setCopyFailed(false)
       setPendingReset(null)
       setStatus(null)
       await reload()
@@ -125,8 +127,10 @@ export function UsersPage() {
     try {
       await navigator.clipboard.writeText(resetPassword.password)
       setCopied(true)
+      setCopyFailed(false)
     } catch {
       setCopied(false)
+      setCopyFailed(true)
     }
   }, [resetPassword])
 
@@ -184,6 +188,7 @@ export function UsersPage() {
               {copied ? 'Copied' : 'Copy'}
             </Button>
           </div>
+          {copyFailed && <Text>The browser did not allow copying. Select the password and copy it by hand.</Text>}
         </section>
       )}
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActionList, ActionMenu, Text } from '@primer/react'
 import {
+  AlertIcon,
   CheckIcon,
   CopyIcon,
   DownloadIcon,
@@ -47,6 +48,7 @@ export function ShareIncidentMenu({
   selectedPod,
 }: ShareIncidentMenuProps) {
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
   const timerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -55,8 +57,9 @@ export function ShareIncidentMenu({
     }
   }, [])
 
-  const announce = useCallback((message: string) => {
+  const announce = useCallback((message: string, isFailure = false) => {
     setFeedback(message)
+    setFailed(isFailure)
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => setFeedback(null), 3000)
   }, [])
@@ -67,7 +70,7 @@ export function ShareIncidentMenu({
         await navigator.clipboard.writeText(text)
         announce(successMessage)
       } catch {
-        announce('Clipboard unavailable')
+        announce('Copying failed: the browser did not allow it', true)
       }
     },
     [announce],
@@ -126,8 +129,8 @@ export function ShareIncidentMenu({
   return (
     <div className={styles.container}>
       {feedback && (
-        <Text className={styles.feedback} role="status" aria-live="polite">
-          <CheckIcon size={12} />
+        <Text className={`${styles.feedback} ${failed ? styles.failed : ''}`} role="status" aria-live="polite">
+          {failed ? <AlertIcon size={12} /> : <CheckIcon size={12} />}
           {feedback}
         </Text>
       )}

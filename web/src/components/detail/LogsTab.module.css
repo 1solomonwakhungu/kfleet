@@ -36,6 +36,12 @@
   align-items: center;
 }
 
+.actions button[aria-pressed='true'] {
+  color: var(--fgColor-accent);
+  background-color: var(--bgColor-accent-muted);
+  border-color: var(--borderColor-accent-emphasis);
+}
+
 .statusBar {
   display: flex;
   flex-wrap: wrap;

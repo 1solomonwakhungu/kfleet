@@ -190,6 +190,14 @@ describe('Dashboard fleet triage and onboarding', () => {
     expect(screen.getByText(/All clear — fleet is healthy/)).toBeTruthy()
   })
 
+  it('shows no fleet totals when the first load fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Failed to fetch')))
+    renderDashboard()
+
+    expect(await screen.findByText(/did not return a cluster snapshot/)).toBeTruthy()
+    expect(screen.queryByText('None need attention')).toBeNull()
+  })
+
   it('renders the zero-cluster onboarding panel with read-only trust strip, snippets, and links', async () => {
     mockFetchForDashboard([], 'operator')
     vi.spyOn(api, 'listAlerts').mockResolvedValue([])

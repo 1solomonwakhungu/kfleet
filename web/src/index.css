@@ -21,6 +21,8 @@ body {
 }
 
 html {
+  /* Keeps a focused element clear of the sticky top bar. */
+  scroll-padding-top: 4rem;
   scrollbar-gutter: stable;
 }
 

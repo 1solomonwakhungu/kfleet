@@ -57,7 +57,7 @@ export function PendingAgentTable({ agents, approvingIds, errors, canApprove, on
               <th scope="col">Labels</th>
               <th scope="col">Registered</th>
               <th scope="col">Versions</th>
-              <th scope="col" className={styles.actionColumn}>
+              <th scope="col" className={`${styles.actionColumn} ${layout.stickyColumn}`}>
                 Action
               </th>
             </tr>
@@ -104,7 +104,7 @@ export function PendingAgentTable({ agents, approvingIds, errors, canApprove, on
                       )}
                     </dl>
                   </td>
-                  <td className={styles.actionColumn}>
+                  <td className={`${styles.actionColumn} ${layout.stickyColumn}`}>
                     <Button
                       variant="primary"
                       disabled={approving || !canApprove}
