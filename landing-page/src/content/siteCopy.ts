@@ -585,7 +585,7 @@ export const siteCopy: SiteCopy = {
     offlineHistoryCard: {
       title: 'Remembers when clusters go dark',
       description:
-        'Live-pull tools go blind the second a cluster API server drops offline. kfleet keeps each cluster’s last snapshot plus a 90-day append-only SQLite timeline of registrations, disconnects, reconnects, version changes, and policy findings.',
+        'Live-pull tools go blind the second a cluster API server drops offline. kfleet keeps each cluster’s last snapshot plus a 90-day append-only SQLite timeline of registrations, disconnects, reconnects, and version changes.',
       sampleEvents: [
         {
           cluster: 'demo-edge-lab',
@@ -778,7 +778,7 @@ export const siteCopy: SiteCopy = {
         name: 'get_recent_events',
         category: 'Timeline',
         summary:
-          'Durable operational timeline of registrations, disconnects, reconnects, version changes, and policy findings.',
+          'Durable operational timeline of registrations, disconnects, reconnects, and version changes.',
       },
       {
         name: 'get_policy_results',
@@ -1126,7 +1126,7 @@ helm upgrade --install kfleet-hub \\
         id: 'why-sqlite',
         question: 'Why SQLite instead of Postgres or a management cluster?',
         answer:
-          'Shipping a single static Go binary (CGO_ENABLED=0) with SQLite in WAL mode eliminates management clusters, CRDs, operators, and external database maintenance while idling around ~20 MB of memory. One file stores latest snapshots, a 90-day append-only operational timeline, policy findings, alert state, and the audit log.',
+          'Shipping a single static Go binary (CGO_ENABLED=0) with SQLite in WAL mode eliminates management clusters, CRDs, operators, and external database maintenance while idling around ~20 MB of memory. One file stores latest snapshots, a 90-day append-only operational timeline, alert state, and the audit log.',
       },
       {
         id: 'how-pod-logs-work',

@@ -149,7 +149,10 @@ user sessions.
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/timeline` | Session | Fleet-wide operational events. |
 | `GET` | `/api/v1/clusters/{id}/timeline` | Session | Operational events for one cluster ID or name. |
-| `POST` | `/api/v1/clusters/{id}/policy-findings` | Agent bearer | Append an idempotent policy finding to the timeline. |
+| `POST` | `/api/v1/clusters/{id}/policy-findings` | Agent bearer | Append an idempotent policy finding from another tool to the timeline. |
+
+The results of the built-in policies are not written to the timeline. Read them
+from `GET /api/v1/policies/results`.
 
 Timeline reads return `{ "events": [...], "nextCursor": 123 }` newest first
 (`nextCursor` is omitted on the last page). Query parameters:

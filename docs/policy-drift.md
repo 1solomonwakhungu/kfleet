@@ -15,7 +15,7 @@ Every evaluation produces one of four states:
 | `unknown` | Required evidence is missing, the cluster has never reported, or a workload has no peer for a drift comparison. |
 | `stale` | The cluster snapshot is older than three configured heartbeat intervals. |
 
-`unknown` and `stale` are intentionally distinct. Missing evidence cannot be treated as compliance, and old evidence cannot represent current state.
+`unknown` and `stale` are intentionally distinct. Missing evidence cannot be treated as compliance, and old evidence cannot represent current state. The hub measures the age of a snapshot by the last contact with the agent, so a cluster whose agent sends heartbeats while its snapshots are refused, for example because they are over 4 MiB, does not become `stale`.
 
 ## Built-in policies
 
@@ -26,10 +26,12 @@ Every evaluation produces one of four states:
 | `namespace-consistency` | medium | namespace | Compares each cluster's namespace set with the tenant fleet mode. |
 | `workload-configuration-consistency` | high | workload | Compares deterministic deployment desired-configuration hashes for matching namespace and deployment names. |
 | `workload-availability` | high | workload | Requires desired, updated, and available deployment replica counts to agree. |
-| `pod-security-baseline` | critical | workload | Requires application pods to run as non-root, disable privilege escalation, use a read-only root filesystem, drop all capabilities, avoid privileged mode, and avoid host namespaces. |
+| `pod-security-baseline` | critical | workload | Requires application pods to run as non-root, disable privilege escalation, use a read-only root filesystem, drop all capabilities (adding back only `NET_BIND_SERVICE` is allowed), avoid privileged mode, and avoid host namespaces. It does not check, for example, seccomp profiles, volume types, or host ports, so a passing pod can still break the `restricted` Pod Security Standard. |
 | `namespace-pod-security` | high | namespace | Requires application namespaces to enforce the Kubernetes `baseline` or `restricted` Pod Security Standard. |
 
-The security checks exclude Kubernetes and kfleet system namespaces. Workload hashes include the complete desired Deployment spec and therefore include images, replicas, selectors, strategy, and pod-template configuration.
+The security checks exclude Kubernetes and kfleet system namespaces. Workload hashes include the complete desired Deployment spec and therefore include images, replicas, selectors, strategy, and pod-template configuration. The timestamp that `kubectl rollout restart` adds is left out.
+
+Pods that have finished, for example from an earlier run of a CronJob, are checked like any other pod until Kubernetes removes them.
 
 The baseline for a drift policy is the most common fresh value inside one tenant. Ties use lexical order so repeated evaluations are deterministic. A matching workload that exists in only one cluster is `unknown`, because there is no peer evidence.
 
