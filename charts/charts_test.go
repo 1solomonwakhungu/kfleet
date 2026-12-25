@@ -127,3 +127,14 @@ func TestHubSecretClearsCredentialsThatMoved(t *testing.T) {
 		t.Errorf("the Secret does not hold the values that were set:\n%s", output)
 	}
 }
+
+func TestHubSecretKeepsCredentialsWhenItIsTheExistingSecret(t *testing.T) {
+	output, err := helm(t, "template", "kfleet-hub", "kfleet-hub", "--show-only", "templates/secret.yaml",
+		"--set", "registration.existingSecret=kfleet-hub,auth.bootstrapAdmin.existingSecret=kfleet-hub")
+	if err != nil {
+		t.Fatal(output)
+	}
+	if strings.Contains(output, "registration-token") || strings.Contains(output, "bootstrap-admin") {
+		t.Errorf("an upgrade would empty the credentials that the hub uses:\n%s", output)
+	}
+}
