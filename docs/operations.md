@@ -14,7 +14,7 @@ probes, upgrades, and troubleshooting. API details live in
 | `KFLEET_LISTEN_ADDR` | `:8080` | HTTP listen address. |
 | `KFLEET_DB_PATH` | `./kfleet.db` | SQLite database path. Ignored in demo mode, which uses an in-memory database. |
 | `KFLEET_LOG_LEVEL` | `info` | Hub log level: `debug`, `info`, `warn`, or `error`. |
-| `KFLEET_HEARTBEAT_INTERVAL` | `30s` | Expected agent heartbeat cadence. Three missed intervals mark a cluster stale. Also paces the staleness monitor. |
+| `KFLEET_HEARTBEAT_INTERVAL` | `30s` | Expected agent heartbeat cadence. Three missed intervals mark a cluster unreachable. The hub checks once per interval, so with the default this shows 90 to 120 seconds after the last heartbeat. After a hub start the first check is three intervals later, because agents could not reach a stopped hub. |
 | `KFLEET_REGISTRATION_TOKEN` | empty | Static agent registration token. When unset and no token has ever been rotated, agent registration fails closed with `403`. |
 | `KFLEET_DEMO_MODE` | `false` | Read-only synthetic demo: in-memory fixture database, mutations rejected with `405`, background workers disabled. See [public-demo.md](public-demo.md). |
 | `KFLEET_METRICS_ENABLED` | `true` | Set to `false` to disable the unauthenticated `/metrics` endpoint (it then answers `404`). Must be a boolean. The Helm chart exposes this as `metrics.enabled`. |
