@@ -155,7 +155,7 @@ export function explainK8sSignal(signal: string): K8sSignalExplanation | null {
 export function summarizeClusterHealth(cluster: Cluster): string {
   switch (cluster.health) {
     case 'unreachable':
-      return 'Agent heartbeat lost — cluster may be offline, partitioned, or the kfleet agent is stopped.'
+      return 'Agent heartbeat lost — cluster may be offline or partitioned, or the kfleet agent is stopped or cannot read the cluster. The agent log says which.'
     case 'degraded':
       return 'Cluster is reachable, but unhealthy nodes, restarting pods, or warning events need attention.'
     case 'unknown':

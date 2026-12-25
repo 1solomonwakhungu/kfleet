@@ -45,7 +45,7 @@ describe('explainK8sSignal', () => {
 
 describe('summarizeClusterHealth', () => {
   it('produces plain-English summaries for every cluster health state', () => {
-    expect(summarizeClusterHealth({ ...baseCluster, health: 'unreachable' })).toMatch(/heartbeat lost/i)
+    expect(summarizeClusterHealth({ ...baseCluster, health: 'unreachable' })).toMatch(/heartbeat lost.*cannot read the cluster/i)
     expect(summarizeClusterHealth({ ...baseCluster, health: 'degraded' })).toMatch(/need attention/i)
     expect(summarizeClusterHealth({ ...baseCluster, health: 'unknown' })).toMatch(/waiting for/i)
     expect(summarizeClusterHealth({ ...baseCluster, health: 'healthy' })).toMatch(/reporting normally/i)

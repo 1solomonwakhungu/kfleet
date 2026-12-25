@@ -110,7 +110,9 @@ Alert on:
 - `healthz` failing (process down — the rollout should restart it)
 - `kfleet_alerts_dead_letter` above zero on `/metrics` (webhook receiver failing)
 - cluster `unreachable` alerts, which the hub raises after three missed
-  heartbeat intervals, via the [alerts](alerts.md) webhook
+  heartbeat intervals, via the [alerts](alerts.md) webhook. An agent that
+  cannot read its cluster's API server stops sending heartbeats, so the alert
+  covers a lost API server as well as a lost agent
 - repeated `401`s from agents in hub logs (rotated or wrong tokens)
 
 ### Agent
@@ -132,9 +134,9 @@ This makes agent `/readyz` a usable fleet-connectivity signal: an agent cut
 off from the hub goes unready within 45 seconds instead of reporting healthy
 while it retries. Transient unready during registration backoff is expected;
 persistent unready means the hub is unreachable, the token is wrong, or the
-agent cannot reach the API server for its first collection. Watch agent logs
-for `agent registration failed` or `agent heartbeat failed; re-registering`
-to distinguish them.
+agent cannot read its cluster's API server. Watch agent logs for
+`agent registration failed`, `agent heartbeat failed`, or
+`failed to collect cluster state` to distinguish them.
 
 ## Upgrades
 
