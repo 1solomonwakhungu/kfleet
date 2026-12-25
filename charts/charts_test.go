@@ -2,8 +2,10 @@
 package charts
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -12,6 +14,18 @@ func helm(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Skip("helm is not installed")
+	}
+	// Go caches a passing test until a file that the test itself read changes.
+	for _, chart := range []string{"kfleet-hub", "kfleet-agent"} {
+		err := filepath.WalkDir(chart, func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() {
+				_, err = os.ReadFile(path)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	command := exec.Command("helm", args...)
 	command.Env = append(os.Environ(), "KUBECONFIG="+os.DevNull)
