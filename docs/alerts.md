@@ -9,9 +9,11 @@ kfleet evaluates persisted fleet health rules whenever the hub observes a cluste
 
 Rules are persisted in SQLite. They can be listed with `GET /api/v1/alert-rules` and replaced by ID with `PUT /api/v1/alert-rules/{id}`. Rule updates accept `name`, `health`, `severity`, `cooldownSeconds`, and `enabled`. Health must be `degraded` or `unreachable`.
 
+Cluster health comes from heartbeats and node readiness: `degraded` means a node is not ready or no nodes were reported. A crash-looping pod or an unavailable deployment does not change it. The `workload-availability` policy covers deployments.
+
 ## Lifecycle and deduplication
 
-An enabled matching rule creates one durable alert with a dedupe key composed from the rule, cluster, and health state. Another observation with the same key inside the rule cooldown does not create a duplicate. The cooldown check and insert run in one SQLite transaction.
+An enabled matching rule creates one durable alert with a dedupe key composed from the rule, cluster, and health state. Another observation with the same key inside the rule cooldown does not create a duplicate. If the cluster recovered and broke again inside the cooldown, the resolved alert goes back to `firing` without a second webhook. If the problem outlasts the cooldown, a new alert is created and delivered as a reminder. The cooldown check and insert run in one SQLite transaction.
 
 When the cluster moves to a different health state, previously firing or acknowledged alerts for that cluster are marked resolved. Deleting a cluster resolves its alerts too. Acknowledgement does not stop webhook delivery. Operator state and delivery state are independent so the history shows both what operators did and what the notification transport did.
 

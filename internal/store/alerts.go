@@ -164,17 +164,28 @@ func (s *sqliteStore) CreateAlertIfDue(
 		}
 	}()
 
+	var lastID string
 	var lastTriggered time.Time
 	err = tx.QueryRowContext(ctx, `
-		SELECT triggered_at
+		SELECT id, triggered_at
 		FROM alerts
 		WHERE tenant_id = ? AND dedupe_key = ?
 		ORDER BY triggered_at DESC
-		LIMIT 1`, normalizeTenantID(alert.TenantID), alert.DedupeKey).Scan(&lastTriggered)
+		LIMIT 1`, normalizeTenantID(alert.TenantID), alert.DedupeKey).Scan(&lastID, &lastTriggered)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, fmt.Errorf("read alert cooldown: %w", err)
 	}
 	if err == nil && alert.TriggeredAt.Before(lastTriggered.Add(cooldown)) {
+		// A relapse sends no second webhook, but the alert must not keep
+		// saying the problem is over.
+		if _, err = tx.ExecContext(ctx, `
+			UPDATE alerts
+			SET status = ?, resolved_at = NULL, acknowledged_at = NULL, acknowledged_by = '', updated_at = ?
+			WHERE id = ? AND status = ?`,
+			types.AlertStatusFiring, alert.TriggeredAt, lastID, types.AlertStatusResolved,
+		); err != nil {
+			return false, fmt.Errorf("reopen alert: %w", err)
+		}
 		if commitErr := tx.Commit(); commitErr != nil {
 			return false, fmt.Errorf("commit alert cooldown check: %w", commitErr)
 		}
