@@ -52,6 +52,7 @@ export default function AlertsPage() {
   const [loadError, setLoadError] = useState('')
   const [acknowledging, setAcknowledging] = useState<ReadonlySet<string>>(new Set())
   const [actionErrors, setActionErrors] = useState<Readonly<Record<string, string>>>({})
+  const [lastAcknowledged, setLastAcknowledged] = useState('')
   const pollControllerRef = useRef<AbortController | null>(null)
 
   const load = useCallback(async (signal?: AbortSignal, background = false) => {
@@ -97,6 +98,7 @@ export default function AlertsPage() {
     try {
       const updated = await api.acknowledgeAlert(alert.id)
       setAlerts((current) => current.map((item) => item.id === updated.id ? updated : item))
+      setLastAcknowledged(alert.id)
     } catch (error) {
       setActionErrors((current) => ({
         ...current,
@@ -111,6 +113,14 @@ export default function AlertsPage() {
     }
   }, [canAcknowledge])
 
+  // The button that had the focus is gone after an acknowledgement.
+  useEffect(() => {
+    if (lastAcknowledged && document.activeElement === document.body) {
+      document.getElementById(`alert-status-${lastAcknowledged}`)?.focus()
+    }
+  }, [lastAcknowledged])
+
+  const unknown = loadError !== '' && alerts.length === 0
   const summary = useMemo(() => ({
     firing: alerts.filter((alert) => alert.status === 'firing').length,
     acknowledged: alerts.filter((alert) => alert.status === 'acknowledged').length,
@@ -134,9 +144,9 @@ export default function AlertsPage() {
       </header>
 
       <section className={`${layout.grid} ${styles.summary}`} aria-label="Alert summary">
-        <SummaryCard label="Needs acknowledgement" value={summary.firing} icon={StopIcon} tone="danger" />
-        <SummaryCard label="Acknowledged" value={summary.acknowledged} icon={CheckIcon} tone="accent" />
-        <SummaryCard label="Dead letter" value={summary.deadLetter} icon={AlertIcon} tone="attention" />
+        <SummaryCard label="Needs acknowledgement" value={unknown ? '—' : summary.firing} icon={StopIcon} tone="danger" />
+        <SummaryCard label="Acknowledged" value={unknown ? '—' : summary.acknowledged} icon={CheckIcon} tone="accent" />
+        <SummaryCard label="Dead letter" value={unknown ? '—' : summary.deadLetter} icon={AlertIcon} tone="attention" />
       </section>
 
       {loadError && (
@@ -149,7 +159,7 @@ export default function AlertsPage() {
         <div className={`${layout.box} ${styles.loading}`}>
           <Spinner aria-label="Loading alert history" />
         </div>
-      ) : alerts.length === 0 ? (
+      ) : unknown ? null : alerts.length === 0 ? (
         <div className={layout.box}>
           <Blankslate>
             <Blankslate.Visual>
@@ -172,7 +182,7 @@ export default function AlertsPage() {
                   <th scope="col">State</th>
                   <th scope="col">Delivery</th>
                   <th scope="col">Triggered</th>
-                  <th scope="col" className={styles.actionColumn}>
+                  <th scope="col" className={`${styles.actionColumn} ${layout.stickyColumn}`}>
                     Action
                   </th>
                 </tr>
@@ -223,18 +233,21 @@ export default function AlertsPage() {
                           {formatTimestamp(alert.triggeredAt)}
                         </time>
                       </td>
-                      <td className={styles.actionColumn}>
+                      <td className={`${styles.actionColumn} ${layout.stickyColumn}`}>
                         {alert.status === 'firing' ? (
                           <Button
                             variant={canAcknowledge ? 'primary' : 'default'}
                             disabled={isAcknowledging || !canAcknowledge}
+                            aria-label={canAcknowledge ? `Acknowledge: ${alert.summary}` : undefined}
                             leadingVisual={isAcknowledging ? undefined : CheckIcon}
                             onClick={() => void acknowledge(alert)}
                           >
                             {isAcknowledging ? 'Acknowledging...' : canAcknowledge ? 'Acknowledge' : 'View only'}
                           </Button>
                         ) : (
-                          <span className={layout.muted}>{statusLabels[alert.status]}</span>
+                          <span id={`alert-status-${alert.id}`} tabIndex={-1} className={layout.muted}>
+                            {statusLabels[alert.status]}
+                          </span>
                         )}
                         {actionError && (
                           <p className={`${styles.meta} ${styles.error}`} role="alert">
@@ -256,7 +269,7 @@ export default function AlertsPage() {
 
 interface SummaryCardProps {
   label: string
-  value: number
+  value: number | string
   icon: Icon
   tone: 'danger' | 'accent' | 'attention'
 }

@@ -40,6 +40,9 @@ type Server struct {
 	logs         *LogRelay
 	storeMetrics *storeMetrics
 	httpServer   *http.Server
+	// stopping is closed when shutdown begins, so that responses which never
+	// end on their own can finish.
+	stopping <-chan struct{}
 }
 
 // New constructs a hub server with its routes configured.
@@ -68,7 +71,7 @@ func New(cfg *config.Config, logger *slog.Logger, st store.Store) *Server {
 	})
 	mux.HandleFunc("GET /readyz", server.handleReadyz)
 	mux.HandleFunc("GET /metrics", server.handleMetrics)
-	mux.HandleFunc("GET /ws/clusters", server.requireAuth(server.handleWSClusters))
+	mux.HandleFunc("GET /ws/clusters", server.requireAuthStream(server.handleWSClusters))
 
 	// registerAPIRoutes declares every /api/v1 route. It runs twice: once
 	// against the public mux and once against the fallback's shadow mux, which
@@ -116,6 +119,9 @@ func New(cfg *config.Config, logger *slog.Logger, st store.Store) *Server {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+	stopping, stop := context.WithCancel(context.Background())
+	server.stopping = stopping.Done()
+	server.httpServer.RegisterOnShutdown(stop)
 	return server
 }
 
@@ -173,6 +179,7 @@ func (s *Server) Start(ctx context.Context) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
 		if err := s.httpServer.Shutdown(shutdownCtx); err != nil {
+			_ = s.httpServer.Close()
 			return err
 		}
 
@@ -251,6 +258,7 @@ func (s *Server) heartbeatInterval() time.Duration {
 }
 
 func (s *Server) monitorStaleClusters(ctx context.Context) {
+	started := time.Now()
 	ticker := time.NewTicker(s.heartbeatInterval())
 	defer ticker.Stop()
 	for {
@@ -258,6 +266,10 @@ func (s *Server) monitorStaleClusters(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
+			// Agents could not send heartbeats while the hub was down.
+			if now.Sub(started) < 3*s.heartbeatInterval() {
+				continue
+			}
 			s.markStaleClusters(ctx, now.UTC())
 		}
 	}
@@ -271,7 +283,11 @@ func (s *Server) markStaleClusters(ctx context.Context, now time.Time) {
 	}
 	cutoff := now.Add(-3 * s.heartbeatInterval())
 	for _, cluster := range clusters {
-		if cluster.LastHeartbeat.IsZero() || !cluster.LastHeartbeat.Before(cutoff) || cluster.Health == types.HealthUnreachable {
+		if cluster.LastHeartbeat.IsZero() || !cluster.LastHeartbeat.Before(cutoff) {
+			continue
+		}
+		if cluster.Health == types.HealthUnreachable {
+			s.alerts.EvaluateOngoing(ctx, cluster, cluster.LastHeartbeat)
 			continue
 		}
 		oldHealth := cluster.Health

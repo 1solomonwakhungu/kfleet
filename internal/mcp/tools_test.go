@@ -77,13 +77,46 @@ func TestRegistersTools(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools() error = %v", err)
 	}
-	registered := make(map[string]bool, len(result.Tools))
-	for _, tool := range result.Tools {
-		registered[tool.Name] = true
+	wantTools := []string{
+		"list_clusters",
+		"get_cluster_status",
+		"find_crashloop_pods",
+		"get_events",
+		"get_pods",
+		"get_deployments",
+		"get_services",
+		"get_policy_results",
+		"get_alerts",
+		"diagnose_cluster",
+		"get_recent_events",
+		"list_namespaces",
+		"get_pod_logs",
 	}
-	for _, name := range []string{"get_recent_events", "get_pod_logs", "list_namespaces"} {
-		if !registered[name] {
+	if len(result.Tools) != len(wantTools) {
+		t.Fatalf("ListTools() returned %d tools, want %d", len(result.Tools), len(wantTools))
+	}
+	registered := make(map[string]protocol.Tool, len(result.Tools))
+	for _, tool := range result.Tools {
+		registered[tool.Name] = tool
+	}
+	for _, name := range wantTools {
+		tool, ok := registered[name]
+		if !ok {
 			t.Errorf("%s not registered: %#v", name, result.Tools)
+			continue
+		}
+		ann := tool.Annotations
+		if ann.ReadOnlyHint == nil || !*ann.ReadOnlyHint {
+			t.Errorf("tool %s ReadOnlyHint = %v, want true", name, ann.ReadOnlyHint)
+		}
+		if ann.DestructiveHint == nil || *ann.DestructiveHint {
+			t.Errorf("tool %s DestructiveHint = %v, want false", name, ann.DestructiveHint)
+		}
+		if ann.IdempotentHint == nil || !*ann.IdempotentHint {
+			t.Errorf("tool %s IdempotentHint = %v, want true", name, ann.IdempotentHint)
+		}
+		if ann.OpenWorldHint == nil || *ann.OpenWorldHint {
+			t.Errorf("tool %s OpenWorldHint = %v, want false", name, ann.OpenWorldHint)
 		}
 	}
 }
@@ -308,5 +341,520 @@ func TestGetPodLogsToolTruncatesLargeOutput(t *testing.T) {
 	}
 	if !strings.Contains(got.Note, "dropped the 10 oldest lines") {
 		t.Fatalf("note = %q, want dropped-line count", got.Note)
+	}
+}
+
+type richFakeHub struct {
+	cluster            types.Cluster
+	nodes              []types.Node
+	pods               []types.Pod
+	events             []types.Event
+	deployments        []types.Deployment
+	services           []types.Service
+	policies           []types.Policy
+	policyResults      api.PolicyResultsResponse
+	alerts             []types.Alert
+	deploymentsErrCode int
+	policyResultsErr   int
+	alertsErrCode      int
+	lastPolicyPath     string
+	lastPolicyQuery    url.Values
+	lastAlertsQuery    url.Values
+	lastDeploymentsNS  string
+	lastServicesNS     string
+	mu                 sync.Mutex
+}
+
+func newRichFakeHub(t *testing.T, state *richFakeHub) (*hubclient.Client, string) {
+	t.Helper()
+	if state.cluster.ID == "" {
+		state.cluster = types.Cluster{ID: "cluster-1", Name: "production", Health: types.HealthDegraded, Version: "v1.31.4"}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/clusters":
+			_ = json.NewEncoder(w).Encode(api.ListClustersResponse{Clusters: []types.Cluster{state.cluster}})
+		case "/api/v1/clusters/" + state.cluster.ID + "/status":
+			_ = json.NewEncoder(w).Encode(api.ClusterStatusResponse{Cluster: state.cluster, Nodes: state.nodes})
+		case "/api/v1/clusters/" + state.cluster.ID + "/pods":
+			_ = json.NewEncoder(w).Encode(state.pods)
+		case "/api/v1/clusters/" + state.cluster.ID + "/events":
+			_ = json.NewEncoder(w).Encode(state.events)
+		case "/api/v1/clusters/" + state.cluster.ID + "/deployments":
+			state.mu.Lock()
+			state.lastDeploymentsNS = r.URL.Query().Get("namespace")
+			errCode := state.deploymentsErrCode
+			state.mu.Unlock()
+			if errCode != 0 {
+				w.WriteHeader(errCode)
+				_ = json.NewEncoder(w).Encode(api.ErrorResponse{Error: "deployments backend unavailable"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(state.deployments)
+		case "/api/v1/clusters/" + state.cluster.ID + "/services":
+			state.mu.Lock()
+			state.lastServicesNS = r.URL.Query().Get("namespace")
+			state.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(state.services)
+		case "/api/v1/policies":
+			_ = json.NewEncoder(w).Encode(api.PolicyListResponse{Policies: state.policies})
+		case "/api/v1/policies/results", "/api/v1/clusters/" + state.cluster.ID + "/policy-results":
+			state.mu.Lock()
+			state.lastPolicyPath = r.URL.Path
+			state.lastPolicyQuery = r.URL.Query()
+			errCode := state.policyResultsErr
+			state.mu.Unlock()
+			if errCode != 0 {
+				w.WriteHeader(errCode)
+				_ = json.NewEncoder(w).Encode(api.ErrorResponse{Error: "policy engine unavailable"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(state.policyResults)
+		case "/api/v1/alerts":
+			state.mu.Lock()
+			state.lastAlertsQuery = r.URL.Query()
+			errCode := state.alertsErrCode
+			state.mu.Unlock()
+			if errCode != 0 {
+				w.WriteHeader(errCode)
+				_ = json.NewEncoder(w).Encode(api.ErrorResponse{Error: "alert store unavailable"})
+				return
+			}
+			statusFilter := r.URL.Query().Get("status")
+			filtered := make([]types.Alert, 0, len(state.alerts))
+			for _, a := range state.alerts {
+				if statusFilter == "" || string(a.Status) == statusFilter {
+					filtered = append(filtered, a)
+				}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"alerts": filtered})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	client, err := hubclient.New(server.URL, "token")
+	if err != nil {
+		t.Fatalf("hubclient.New() error = %v", err)
+	}
+	return client, server.URL
+}
+
+func TestGetDeploymentsTool(t *testing.T) {
+	state := &richFakeHub{
+		deployments: []types.Deployment{
+			{Name: "payments-api", Namespace: "payments", DesiredReplicas: 3, AvailableReplicas: 1},
+		},
+	}
+	hub, baseURL := newRichFakeHub(t, state)
+	client := newTestClient(t, hub)
+
+	got := decodeResult[struct {
+		Cluster     types.Cluster      `json:"cluster"`
+		Deployments []types.Deployment `json:"deployments"`
+		Count       int                `json:"count"`
+		UIURL       string             `json:"uiUrl"`
+	}](t, callTool(t, client, "get_deployments", map[string]any{
+		"cluster":   "production",
+		"namespace": "payments",
+	}))
+
+	if got.Count != 1 || len(got.Deployments) != 1 || got.Deployments[0].Name != "payments-api" {
+		t.Fatalf("get_deployments = %#v, want payments-api", got)
+	}
+	wantURL := baseURL + "/clusters/cluster-1?namespace=payments&tab=deployments"
+	if got.UIURL != wantURL {
+		t.Fatalf("uiUrl = %q, want %q", got.UIURL, wantURL)
+	}
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.lastDeploymentsNS != "payments" {
+		t.Fatalf("forwarded namespace = %q, want payments", state.lastDeploymentsNS)
+	}
+}
+
+func TestGetServicesTool(t *testing.T) {
+	state := &richFakeHub{
+		services: []types.Service{
+			{Name: "payments-svc", Namespace: "payments", Type: "ClusterIP", ClusterIP: "10.0.0.5"},
+		},
+	}
+	hub, baseURL := newRichFakeHub(t, state)
+	client := newTestClient(t, hub)
+
+	got := decodeResult[struct {
+		Cluster  types.Cluster   `json:"cluster"`
+		Services []types.Service `json:"services"`
+		Count    int             `json:"count"`
+		UIURL    string          `json:"uiUrl"`
+	}](t, callTool(t, client, "get_services", map[string]any{
+		"cluster":   "production",
+		"namespace": "payments",
+	}))
+
+	if got.Count != 1 || len(got.Services) != 1 || got.Services[0].Name != "payments-svc" {
+		t.Fatalf("get_services = %#v, want payments-svc", got)
+	}
+	wantURL := baseURL + "/clusters/cluster-1?namespace=payments&tab=services"
+	if got.UIURL != wantURL {
+		t.Fatalf("uiUrl = %q, want %q", got.UIURL, wantURL)
+	}
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.lastServicesNS != "payments" {
+		t.Fatalf("forwarded namespace = %q, want payments", state.lastServicesNS)
+	}
+}
+
+func TestGetPolicyResultsTool(t *testing.T) {
+	state := &richFakeHub{
+		policyResults: api.PolicyResultsResponse{
+			Results: []types.PolicyResult{
+				{
+					PolicyID:   "no-privileged-containers",
+					PolicyName: "No privileged containers",
+					Severity:   types.SeverityCritical,
+					Status:     types.PolicyFail,
+					Subject:    types.PolicySubject{ClusterID: "cluster-1", ClusterName: "production", Namespace: "payments", Name: "payments-api"},
+				},
+			},
+			Summary: types.PolicySummary{Total: 1, ClusterCount: 1},
+		},
+	}
+	hub, baseURL := newRichFakeHub(t, state)
+	client := newTestClient(t, hub)
+
+	// Fleet-wide call
+	fleet := decodeResult[struct {
+		Results []types.PolicyResult `json:"results"`
+		Summary types.PolicySummary  `json:"summary"`
+		Count   int                  `json:"count"`
+		UIURL   string               `json:"uiUrl"`
+	}](t, callTool(t, client, "get_policy_results", map[string]any{
+		"status":   "fail",
+		"severity": "critical",
+		"policyId": "no-privileged-containers",
+	}))
+	if fleet.Count != 1 || fleet.UIURL != baseURL+"/policies" {
+		t.Fatalf("get_policy_results(fleet) = %#v", fleet)
+	}
+	state.mu.Lock()
+	if state.lastPolicyPath != "/api/v1/policies/results" ||
+		state.lastPolicyQuery.Get("status") != "fail" ||
+		state.lastPolicyQuery.Get("severity") != "critical" ||
+		state.lastPolicyQuery.Get("policyId") != "no-privileged-containers" {
+		t.Fatalf("fleet policy request = %s?%s", state.lastPolicyPath, state.lastPolicyQuery.Encode())
+	}
+	state.mu.Unlock()
+
+	// Cluster-scoped call
+	scoped := decodeResult[struct {
+		Cluster types.Cluster        `json:"cluster"`
+		Results []types.PolicyResult `json:"results"`
+		Count   int                  `json:"count"`
+	}](t, callTool(t, client, "get_policy_results", map[string]any{
+		"cluster": "production",
+		"status":  "fail",
+	}))
+	if scoped.Cluster.ID != "cluster-1" || scoped.Count != 1 {
+		t.Fatalf("get_policy_results(cluster) = %#v", scoped)
+	}
+	state.mu.Lock()
+	if state.lastPolicyPath != "/api/v1/clusters/cluster-1/policy-results" {
+		t.Fatalf("cluster policy path = %q", state.lastPolicyPath)
+	}
+	state.mu.Unlock()
+
+	// Validation errors
+	for _, tc := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"status": "bogus"}, "status must be pass, fail, unknown, or stale"},
+		{map[string]any{"severity": "extreme"}, "severity must be low, medium, high, or critical"},
+		{map[string]any{"cluster": "missing"}, `cluster "missing" was not found`},
+	} {
+		res := callTool(t, client, "get_policy_results", tc.args)
+		if !res.IsError || !strings.Contains(resultText(t, res), tc.want) {
+			t.Errorf("get_policy_results(%v) = %#v, want error %q", tc.args, res, tc.want)
+		}
+	}
+}
+
+func TestGetAlertsTool(t *testing.T) {
+	state := &richFakeHub{
+		alerts: []types.Alert{
+			{ID: "a1", ClusterID: "cluster-1", Status: types.AlertStatusFiring, Severity: types.AlertSeverityCritical, Summary: "cluster unreachable"},
+			{ID: "a2", ClusterID: "cluster-1", Status: types.AlertStatusResolved, Severity: types.AlertSeverityWarning, Summary: "recovered"},
+		},
+	}
+	hub, baseURL := newRichFakeHub(t, state)
+	client := newTestClient(t, hub)
+
+	got := decodeResult[struct {
+		Alerts []types.Alert `json:"alerts"`
+		Count  int           `json:"count"`
+		UIURL  string        `json:"uiUrl"`
+	}](t, callTool(t, client, "get_alerts", map[string]any{
+		"status": "firing",
+		"limit":  10,
+	}))
+	if got.Count != 1 || len(got.Alerts) != 1 || got.Alerts[0].ID != "a1" {
+		t.Fatalf("get_alerts = %#v, want 1 firing alert", got)
+	}
+	if got.UIURL != baseURL+"/alerts" {
+		t.Fatalf("uiUrl = %q, want %s/alerts", got.UIURL, baseURL)
+	}
+	state.mu.Lock()
+	if state.lastAlertsQuery.Get("status") != "firing" || state.lastAlertsQuery.Get("limit") != "10" {
+		t.Fatalf("alerts query = %v", state.lastAlertsQuery)
+	}
+	state.mu.Unlock()
+
+	for _, tc := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"status": "silenced"}, "status must be firing, acknowledged, or resolved"},
+		{map[string]any{"limit": -1}, "limit must be between 1 and 500 (or 0 to use the default)"},
+		{map[string]any{"limit": 501}, "limit must be between 1 and 500 (or 0 to use the default)"},
+	} {
+		res := callTool(t, client, "get_alerts", tc.args)
+		if !res.IsError || !strings.Contains(resultText(t, res), tc.want) {
+			t.Errorf("get_alerts(%v) = %#v, want error %q", tc.args, res, tc.want)
+		}
+	}
+}
+
+func TestDiagnoseClusterEnriched(t *testing.T) {
+	state := &richFakeHub{
+		cluster: types.Cluster{ID: "cluster-1", Name: "production", Health: types.HealthDegraded, Version: "v1.31.4"},
+		nodes: []types.Node{
+			{Name: "worker-1", Status: "Ready", Ready: true},
+			{Name: "worker-2", Status: "NotReady", Ready: false},
+		},
+		pods: []types.Pod{
+			{Name: "payments-api", Namespace: "default", Phase: "CrashLoopBackOff", RestartCount: 8},
+			{Name: "healthy-pod", Namespace: "default", Phase: "Running", RestartCount: 0, Ready: true},
+		},
+		events: []types.Event{
+			{Type: "Warning", Reason: "BackOff", Namespace: "default", Message: "Back-off restarting failed container"},
+			{Type: "Normal", Reason: "Scheduled", Namespace: "default", Message: "Scheduled"},
+		},
+		deployments: []types.Deployment{
+			{Name: "payments-api", Namespace: "default", DesiredReplicas: 2, AvailableReplicas: 1},
+			{Name: "web", Namespace: "default", DesiredReplicas: 2, AvailableReplicas: 2},
+			{Name: "scaled-zero", Namespace: "default", DesiredReplicas: 0, AvailableReplicas: 0},
+		},
+		policyResults: api.PolicyResultsResponse{
+			Results: []types.PolicyResult{
+				{PolicyID: "no-privileged", Status: types.PolicyFail, Severity: types.SeverityCritical},
+				{PolicyID: "run-as-non-root", Status: types.PolicyFail, Severity: types.SeverityHigh},
+				{PolicyID: "passing-check", Status: types.PolicyPass, Severity: types.SeverityLow},
+			},
+		},
+		alerts: []types.Alert{
+			{ID: "a1", ClusterID: "cluster-1", Status: types.AlertStatusFiring, Severity: types.AlertSeverityWarning, Summary: "production degraded"},
+			{ID: "a2", ClusterID: "cluster-1", Status: types.AlertStatusAcknowledged, Severity: types.AlertSeverityCritical, Summary: "ack alert"},
+			{ID: "a3", ClusterID: "cluster-1", Status: types.AlertStatusResolved, Severity: types.AlertSeverityWarning, Summary: "old resolved"},
+			{ID: "a4", ClusterID: "other-cluster", Status: types.AlertStatusFiring, Severity: types.AlertSeverityCritical, Summary: "other cluster"},
+		},
+	}
+	hub, baseURL := newRichFakeHub(t, state)
+	client := newTestClient(t, hub)
+
+	got := decodeResult[diagnosis](t, callTool(t, client, "diagnose_cluster", map[string]any{"cluster": "production"}))
+
+	if got.Cluster.ID != "cluster-1" || len(got.Nodes) != 2 || len(got.Status.Nodes) != 2 {
+		t.Fatalf("cluster/nodes = %#v", got)
+	}
+	if len(got.Crashloops) != 1 || got.Crashloops[0].Name != "payments-api" {
+		t.Fatalf("crashloopPods = %#v, want payments-api", got.Crashloops)
+	}
+	if !strings.Contains(got.Crashloops[0].UIURL, "/clusters/cluster-1?") || !strings.Contains(got.Crashloops[0].UIURL, "tab=logs") {
+		t.Fatalf("crashloop pod uiUrl = %q, want logs deep link", got.Crashloops[0].UIURL)
+	}
+	if len(got.WarningEvents) != 1 {
+		t.Fatalf("warningEvents = %#v, want 1 warning event", got.WarningEvents)
+	}
+	if len(got.UnavailableDeployments) != 1 || got.UnavailableDeployments[0].Name != "payments-api" {
+		t.Fatalf("unavailableDeployments = %#v, want only payments-api", got.UnavailableDeployments)
+	}
+	if len(got.FailingPolicies) != 2 {
+		t.Fatalf("failingPolicies = %#v, want 2 failing policies", got.FailingPolicies)
+	}
+	if len(got.ActiveAlerts) != 2 {
+		t.Fatalf("activeAlerts = %#v, want 2 active alerts for cluster-1", got.ActiveAlerts)
+	}
+	if got.UIURL != baseURL+"/clusters/cluster-1" {
+		t.Fatalf("uiUrl = %q, want %s/clusters/cluster-1", got.UIURL, baseURL)
+	}
+	if len(got.Warnings) != 0 {
+		t.Fatalf("warnings = %#v, want none", got.Warnings)
+	}
+
+	joinedSummary := strings.Join(got.Summary, "\n")
+	for _, want := range []string{
+		"Cluster production is degraded",
+		"1 node not ready (worker-2)",
+		"1 pod in CrashLoopBackOff (default/payments-api)",
+		"1 deployment unavailable (default/payments-api 1/2)",
+		"2 critical/high policy checks failing",
+		"2 active alerts (1 firing, 1 acknowledged)",
+		"1 Kubernetes Warning event",
+	} {
+		if !strings.Contains(joinedSummary, want) {
+			t.Errorf("summary missing %q:\n%s", want, joinedSummary)
+		}
+	}
+}
+
+func TestDiagnoseClusterGracefulDegradation(t *testing.T) {
+	state := &richFakeHub{
+		cluster:            types.Cluster{ID: "cluster-1", Name: "production", Health: types.HealthHealthy},
+		nodes:              []types.Node{{Name: "worker-1", Status: "Ready", Ready: true}},
+		pods:               []types.Pod{{Name: "api", Namespace: "apps", Phase: "CrashLoopBackOff", RestartCount: 6}},
+		deploymentsErrCode: http.StatusInternalServerError,
+		policyResultsErr:   http.StatusServiceUnavailable,
+		alertsErrCode:      http.StatusBadGateway,
+	}
+	hub, baseURL := newRichFakeHub(t, state)
+	client := newTestClient(t, hub)
+
+	got := decodeResult[diagnosis](t, callTool(t, client, "diagnose_cluster", map[string]any{"cluster": "production"}))
+	if got.Cluster.ID != "cluster-1" || len(got.Crashloops) != 1 {
+		t.Fatalf("diagnosis core data lost on partial failure: %#v", got)
+	}
+	if got.UIURL != baseURL+"/clusters/cluster-1" {
+		t.Fatalf("uiUrl = %q, want cluster URL", got.UIURL)
+	}
+	if len(got.Warnings) < 3 {
+		t.Fatalf("warnings = %#v, want warnings for deployments, policies, and alerts", got.Warnings)
+	}
+	joinedWarnings := strings.Join(got.Warnings, "\n")
+	for _, want := range []string{"deployments", "policy results", "alerts"} {
+		if !strings.Contains(joinedWarnings, want) {
+			t.Errorf("warnings missing %q:\n%s", want, joinedWarnings)
+		}
+	}
+}
+
+func TestDiagnoseClusterHealthySummary(t *testing.T) {
+	state := &richFakeHub{
+		cluster:     types.Cluster{ID: "cluster-1", Name: "production", Health: types.HealthHealthy},
+		nodes:       []types.Node{{Name: "worker-1", Status: "Ready", Ready: true}},
+		pods:        []types.Pod{{Name: "api", Namespace: "apps", Phase: "Running", Ready: true}},
+		deployments: []types.Deployment{{Name: "api", Namespace: "apps", DesiredReplicas: 2, AvailableReplicas: 2}},
+	}
+	hub, _ := newRichFakeHub(t, state)
+	client := newTestClient(t, hub)
+
+	got := decodeResult[diagnosis](t, callTool(t, client, "diagnose_cluster", map[string]any{"cluster": "production"}))
+	if len(got.Summary) != 1 || !strings.Contains(got.Summary[0], "looks healthy") {
+		t.Fatalf("summary = %#v, want single healthy summary line", got.Summary)
+	}
+}
+
+func TestUIURLsOnExistingTools(t *testing.T) {
+	state := &richFakeHub{
+		cluster: types.Cluster{ID: "cluster 1/a", Name: "prod eu", Health: types.HealthHealthy},
+		nodes:   []types.Node{{Name: "n1", Ready: true}},
+		pods:    []types.Pod{{Name: "api", Namespace: "apps", Phase: "Running", Ready: true}},
+		events:  []types.Event{{Type: "Warning", Reason: "OOM", Namespace: "apps"}},
+	}
+	hub, baseURL := newRichFakeHub(t, state)
+	client := newTestClient(t, hub)
+
+	statusRes := decodeResult[clusterStatusResult](t, callTool(t, client, "get_cluster_status", map[string]any{"cluster": "prod eu"}))
+	if statusRes.UIURL != baseURL+"/clusters/cluster%201%2Fa" || len(statusRes.Nodes) != 1 {
+		t.Fatalf("get_cluster_status = %#v", statusRes)
+	}
+
+	podsRes := decodeResult[struct {
+		Pods  []types.Pod `json:"pods"`
+		UIURL string      `json:"uiUrl"`
+	}](t, callTool(t, client, "get_pods", map[string]any{"cluster": "prod eu", "namespace": "apps"}))
+	if podsRes.UIURL != baseURL+"/clusters/cluster%201%2Fa?namespace=apps&tab=pods" {
+		t.Fatalf("get_pods uiUrl = %q", podsRes.UIURL)
+	}
+
+	eventsRes := decodeResult[struct {
+		Events []types.Event `json:"events"`
+		UIURL  string        `json:"uiUrl"`
+	}](t, callTool(t, client, "get_events", map[string]any{"cluster": "prod eu", "namespace": "apps"}))
+	if eventsRes.UIURL != baseURL+"/clusters/cluster%201%2Fa?namespace=apps&tab=events" {
+		t.Fatalf("get_events uiUrl = %q", eventsRes.UIURL)
+	}
+}
+
+func TestDiagnoseClusterWarnsWhenAlertsReachCap(t *testing.T) {
+	alerts := make([]types.Alert, diagnoseAlertsLimit)
+	for i := range alerts {
+		alerts[i] = types.Alert{
+			ID:        fmt.Sprintf("firing-%d", i),
+			ClusterID: "cluster-1",
+			Status:    types.AlertStatusFiring,
+			Severity:  types.AlertSeverityWarning,
+		}
+	}
+	state := &richFakeHub{
+		cluster: types.Cluster{ID: "cluster-1", Name: "production", Health: types.HealthDegraded},
+		nodes:   []types.Node{{Name: "worker-1", Ready: true}},
+		alerts:  alerts,
+	}
+	hub, _ := newRichFakeHub(t, state)
+	client := newTestClient(t, hub)
+
+	got := decodeResult[diagnosis](t, callTool(t, client, "diagnose_cluster", map[string]any{"cluster": "production"}))
+	if len(got.ActiveAlerts) != diagnoseAlertsLimit {
+		t.Fatalf("activeAlerts count = %d, want %d", len(got.ActiveAlerts), diagnoseAlertsLimit)
+	}
+	joinedWarnings := strings.Join(got.Warnings, "\n")
+	if !strings.Contains(joinedWarnings, "query cap") || !strings.Contains(joinedWarnings, "firing alerts") {
+		t.Fatalf("warnings = %#v, want firing alerts cap truncation warning", got.Warnings)
+	}
+}
+
+func TestDiagnoseClusterReturnsErrorOnContextCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var cancelOnce sync.Once
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/clusters":
+			_ = json.NewEncoder(w).Encode(api.ListClustersResponse{
+				Clusters: []types.Cluster{{ID: "cluster-1", Name: "production", Health: types.HealthHealthy}},
+			})
+		case "/api/v1/clusters/cluster-1/status":
+			_ = json.NewEncoder(w).Encode(api.ClusterStatusResponse{
+				Cluster: types.Cluster{ID: "cluster-1", Name: "production", Health: types.HealthHealthy},
+				Nodes:   []types.Node{{Name: "n1", Ready: true}},
+			})
+		default:
+			// Trigger caller context cancellation once optional sub-calls start.
+			cancelOnce.Do(cancel)
+			<-r.Context().Done()
+		}
+	}))
+	defer server.Close()
+
+	hub, err := hubclient.New(server.URL, "token")
+	if err != nil {
+		t.Fatalf("hubclient.New() error = %v", err)
+	}
+	handlers := &toolHandlers{hub: hub}
+	req := protocol.CallToolRequest{}
+	req.Params.Name = "diagnose_cluster"
+	req.Params.Arguments = map[string]any{"cluster": "production"}
+
+	res, err := handlers.diagnoseCluster(ctx, req)
+	if err != nil {
+		t.Fatalf("diagnoseCluster() unexpected transport error = %v", err)
+	}
+	if !res.IsError || !strings.Contains(resultText(t, res), "context canceled") {
+		t.Fatalf("diagnoseCluster(canceled) = %#v, want tool error reporting context canceled", res)
 	}
 }

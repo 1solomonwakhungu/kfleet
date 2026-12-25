@@ -111,7 +111,7 @@ export function OperationalTimeline({ clusterId }: { clusterId: string }) {
           <ResourceState
             kind="empty"
             title="No operational events in this range"
-            description="Choose a longer time range or wait for the next registration, heartbeat transition, version update, reconnect, or policy finding."
+            description="Choose a longer time range or wait for the next registration, heartbeat transition, version update, or reconnect."
           />
         </div>
       ) : (

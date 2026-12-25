@@ -59,8 +59,10 @@ hub.
 | Rotate the agent registration token | No | No | Yes |
 
 The store rejects changes that would leave the hub without an enabled admin.
-Disabling or deleting a user invalidates access immediately because every
-request reloads the current user state.
+Disabling or deleting a user takes effect on their next request, because every
+request reloads the current user state. Open log streams and
+`/ws/clusters` connections recheck the session every five seconds and close once
+it has ended.
 
 ## Browser and API behavior
 
@@ -95,12 +97,14 @@ current password; non-admins are rejected with `403`. The new password must be
 
 Changing or resetting a password invalidates **all** sessions for the target
 account, including the session used for a self-change, so the user signs in
-again with the new password. This also covers a lost bootstrap-admin password:
-another admin can reset it, or the account can be reached by resetting through
-the API, without editing the SQLite database. Every change is recorded in the
+again with the new password. If an admin loses their password, another admin can
+reset it. Create a second admin account early: a hub whose only admin password
+is lost has no reset path, because changing the bootstrap variables does not
+change an existing account. Every change is recorded in the
 audit log as `user.password_update`; passwords themselves never appear in audit
 records. The admin UI exposes resets on the Users page and displays the new
-password exactly once, mirroring registration-token rotation.
+password exactly once, mirroring registration-token rotation. Changing your own
+password is available through the API only.
 
 ## Admin web UI
 
@@ -147,27 +151,54 @@ and retention procedures.
 SQLite keeps recent writes in a `-wal` sidecar file, so copying a live
 `kfleet.db` can capture a torn snapshot. The distroless hub image has no
 shell or `sqlite3`, so run SQLite's consistent-snapshot commands
-(`.backup` or `VACUUM INTO`) from a one-off pod that mounts the PVC:
+(`.backup` or `VACUUM INTO`) from a one-off pod that mounts the PVC. These
+commands assume a chart release named `kfleet-hub`:
 
 ```bash
 kubectl -n kfleet-system scale deploy/kfleet-hub --replicas=0
+kubectl -n kfleet-system wait --for=delete pod -l app.kubernetes.io/name=kfleet-hub --timeout=60s
 kubectl -n kfleet-system run kfleet-db-backup --rm -it --restart=Never \
   --image=alpine:3.20 \
-  --overrides '{"spec":{"containers":[{"name":"kfleet-db-backup","command":["sh","-ec","apk add --no-cache sqlite >/dev/null && sqlite3 /data/kfleet.db \".backup /data/kfleet.db.bak\""],"volumeMounts":[{"name":"data","mountPath":"/data"}]}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"kfleet-hub"}}]}}'
+  --overrides '{"spec":{"containers":[{"name":"kfleet-db-backup","image":"alpine:3.20","command":["sh","-ec","apk add --no-cache sqlite >/dev/null && sqlite3 /data/kfleet.db \".backup /data/kfleet.db.bak\""],"volumeMounts":[{"name":"data","mountPath":"/data"}]}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"kfleet-hub"}}]}}'
 kubectl -n kfleet-system scale deploy/kfleet-hub --replicas=1
 ```
 
-To restore: stop the hub, replace the database file with the backup, and
-start the hub again.
+A backup holds the same password hashes as the database, so keep it readable
+only by its owner.
+
+#### Restore
+
+Stop the hub first. Then remove the `-wal` and `-shm` sidecar files **before**
+copying the backup into place. After a crash they still hold writes from the
+old database, and SQLite would replay them onto the restored file, which undoes
+the restore or corrupts it. In the directory that holds `kfleet.db`:
+
+```bash
+rm -f kfleet.db-wal kfleet.db-shm
+cp kfleet-backup.db kfleet.db
+```
+
+Start the hub again as the same user as before; that user must be able to write
+`kfleet.db`. On Kubernetes, run the same steps from a one-off pod under the
+hub's user ID:
+
+```bash
+kubectl -n kfleet-system scale deploy/kfleet-hub --replicas=0
+kubectl -n kfleet-system wait --for=delete pod -l app.kubernetes.io/name=kfleet-hub --timeout=60s
+kubectl -n kfleet-system run kfleet-db-restore --rm -it --restart=Never \
+  --image=alpine:3.20 \
+  --overrides '{"spec":{"securityContext":{"runAsUser":65532,"runAsGroup":65532,"fsGroup":65532},"containers":[{"name":"kfleet-db-restore","image":"alpine:3.20","command":["sh","-ec","test -s /data/kfleet.db.bak && rm -f /data/kfleet.db-wal /data/kfleet.db-shm && cp /data/kfleet.db.bak /data/kfleet.db"],"volumeMounts":[{"name":"data","mountPath":"/data"}]}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"kfleet-hub"}}]}}'
+kubectl -n kfleet-system scale deploy/kfleet-hub --replicas=1
+```
 
 ## Database migration
 
 The hub applies additive SQLite migrations at startup. Existing databases gain
 the `users`, `sessions`, `audit_events`, and `settings` tables, append-only audit
 triggers, and lookup indexes. Existing cluster and agent records remain in
-place. Back up the database before upgrading, and roll back by restoring that
-backup because authentication data is not written to a separate database. The
-hub runs SQLite in WAL journal mode, so the database directory also contains
+place. Back up the database before upgrading. Read
+[Upgrades](operations.md#upgrades) before you roll back, because restoring the
+backup can lock out agents. The hub runs SQLite in WAL journal mode, so the database directory also contains
 `-wal` and `-shm` sidecar files; back up with `sqlite3 kfleet.db ".backup
 'kfleet-backup.db'"` or while the hub is stopped, because copying the bare
 file can miss committed writes.

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -120,13 +121,39 @@ func (c *Collector) Collect(ctx context.Context) (*ClusterState, error) {
 	sort.Slice(events.Items, func(i, j int) bool {
 		return eventTimestamp(events.Items[i]).After(eventTimestamp(events.Items[j]))
 	})
-	for index, event := range events.Items {
-		if index == maxEvents {
-			break
-		}
+	for _, event := range limitEvents(events.Items) {
 		state.Events = append(state.Events, eventInfo(event))
 	}
 	return state, nil
+}
+
+// limitEvents keeps at most maxEvents of the events, in their order. Warnings
+// go first, so that routine events do not push out the one that explains a
+// problem.
+func limitEvents(events []corev1.Event) []corev1.Event {
+	if len(events) <= maxEvents {
+		return events
+	}
+	warnings := 0
+	for _, event := range events {
+		if event.Type == corev1.EventTypeWarning {
+			warnings++
+		}
+	}
+	warnings = min(warnings, maxEvents)
+	others := maxEvents - warnings
+	kept := make([]corev1.Event, 0, maxEvents)
+	for _, event := range events {
+		room := &others
+		if event.Type == corev1.EventTypeWarning {
+			room = &warnings
+		}
+		if *room > 0 {
+			*room--
+			kept = append(kept, event)
+		}
+	}
+	return kept
 }
 
 func nodeInfo(node corev1.Node) NodeInfo {
@@ -258,7 +285,12 @@ func deploymentInfo(deployment appsv1.Deployment, collectedAt time.Time) Deploym
 		images = append(images, container.Image)
 	}
 	sort.Strings(images)
-	config, _ := json.Marshal(deployment.Spec)
+	spec := deployment.Spec
+	if _, restarted := spec.Template.Annotations[restartedAtAnnotation]; restarted {
+		spec.Template.Annotations = maps.Clone(spec.Template.Annotations)
+		delete(spec.Template.Annotations, restartedAtAnnotation)
+	}
+	config, _ := json.Marshal(spec)
 	hash := sha256.Sum256(config)
 	return DeploymentInfo{
 		Namespace:         deployment.Namespace,
@@ -280,9 +312,19 @@ func effectiveRunAsNonRoot(pod *corev1.PodSecurityContext, container *corev1.Sec
 	return pod != nil && pod.RunAsNonRoot != nil && *pod.RunAsNonRoot
 }
 
+// restartedAtAnnotation is what kubectl rollout restart changes.
+const restartedAtAnnotation = "kubectl.kubernetes.io/restartedAt"
+
+// dropsAllCapabilities allows what the restricted Pod Security Standard allows
+// a container to add back.
 func dropsAllCapabilities(security *corev1.SecurityContext) bool {
 	if security == nil || security.Capabilities == nil {
 		return false
+	}
+	for _, capability := range security.Capabilities.Add {
+		if capability != "NET_BIND_SERVICE" {
+			return false
+		}
 	}
 	for _, capability := range security.Capabilities.Drop {
 		if strings.EqualFold(string(capability), "ALL") {

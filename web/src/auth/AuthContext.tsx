@@ -17,6 +17,9 @@ interface AuthState {
   logout: () => Promise<void>
 }
 
+const SESSION_NOT_KEPT =
+  'Your password is correct, but the browser did not keep the session cookie. Open the hub over HTTPS, or set KFLEET_SESSION_COOKIE_INSECURE=true on a hub you only use over a trusted network.'
+
 const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -42,7 +45,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = useCallback(async (username: string, password: string) => {
-    setUser(await authApi.login(username, password))
+    await authApi.login(username, password)
+    // The hub's session cookie is Secure by default. A browser drops it on a
+    // plain HTTP page, so check that the session works before leaving the form.
+    const signedIn = await authApi.currentUser()
+    if (!signedIn) throw new Error(SESSION_NOT_KEPT)
+    setUser(signedIn)
   }, [])
 
   const logout = useCallback(async () => {

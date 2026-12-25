@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/1solomonwakhungu/kfleet/internal/config"
 	"github.com/1solomonwakhungu/kfleet/pkg/types"
 )
 
@@ -123,6 +124,28 @@ func TestAlertHistoryAndAcknowledgementLifecycle(t *testing.T) {
 	}
 }
 
+// Leaving out enabled switched a rule off, and the answer was a plain 200.
+func TestAlertRuleNeedsEveryField(t *testing.T) {
+	server := newTestHTTPServer(t)
+	for _, body := range []string{
+		`{"name":"Unreachable","health":"unreachable","severity":"critical","cooldownSeconds":900}`,
+		`{"name":"Unreachable","health":"unreachable","severity":"critical","enabled":true}`,
+	} {
+		response := request(t, server, http.MethodPut, "/api/v1/alert-rules/fleet-health-unreachable", body)
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusBadRequest {
+			t.Errorf("PUT %s = %d, want %d", body, response.StatusCode, http.StatusBadRequest)
+		}
+	}
+	var rules alertRuleListResponse
+	decodeResponse(t, request(t, server, http.MethodGet, "/api/v1/alert-rules", ""), &rules)
+	for _, rule := range rules.Rules {
+		if !rule.Enabled || rule.CooldownSeconds == 0 {
+			t.Errorf("rule changed by a refused update: %#v", rule)
+		}
+	}
+}
+
 func TestAlertRuleEndpoints(t *testing.T) {
 	server := newTestHTTPServer(t)
 	list := request(t, server, http.MethodGet, "/api/v1/alert-rules", "")
@@ -161,5 +184,120 @@ func TestAlertRuleEndpoints(t *testing.T) {
 	defer invalid.Body.Close()
 	if invalid.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid rule status = %d, want %d", invalid.StatusCode, http.StatusBadRequest)
+	}
+}
+
+// Nothing else can resolve an alert once its cluster is gone, so it would
+// fire forever.
+func TestDeletingAClusterResolvesItsAlerts(t *testing.T) {
+	server := newTestHTTPServer(t)
+	st := serverStoreForTest(t, server)
+	now := time.Now().UTC()
+	for _, id := range []string{"removed", "kept"} {
+		if err := st.CreateCluster(context.Background(), types.Cluster{ID: id, Name: id, RegisteredAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.CreateAlertIfDue(context.Background(), types.Alert{
+			ID: "alert-" + id, RuleID: "fleet-health-degraded", RuleName: "Cluster health degraded",
+			ClusterID: id, ClusterName: id, DedupeKey: id, Health: types.HealthDegraded,
+			Severity: types.AlertSeverityWarning, Summary: id + " is degraded", Status: types.AlertStatusFiring,
+			TriggeredAt: now, UpdatedAt: now, DeliveryStatus: types.AlertDeliveryDisabled,
+		}, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	response := requestWithSession(t, server, http.MethodDelete, "/api/v1/clusters/removed", defaultSessionFor(server), "")
+	_ = response.Body.Close()
+
+	for id, want := range map[string]types.AlertStatus{"alert-removed": types.AlertStatusResolved, "alert-kept": types.AlertStatusFiring} {
+		alert, err := st.GetAlert(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if alert.Status != want {
+			t.Errorf("%s is %s, want %s", id, alert.Status, want)
+		}
+	}
+}
+
+func TestAcknowledgeAlertBodyIsOptional(t *testing.T) {
+	server := newTestHTTPServer(t)
+	st := serverStoreForTest(t, server)
+	now := time.Now().UTC()
+	if _, err := st.CreateAlertIfDue(context.Background(), types.Alert{
+		ID: "alert", RuleID: "fleet-health-degraded", RuleName: "Cluster health degraded",
+		ClusterID: "cluster", ClusterName: "cluster", DedupeKey: "cluster", Health: types.HealthDegraded,
+		Severity: types.AlertSeverityWarning, Summary: "degraded", Status: types.AlertStatusFiring,
+		TriggeredAt: now, UpdatedAt: now, DeliveryStatus: types.AlertDeliveryDisabled,
+	}, 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		body string
+		want int
+	}{{"{", http.StatusBadRequest}, {"", http.StatusOK}} {
+		response := requestWithSession(t, server, http.MethodPost, "/api/v1/alerts/alert/acknowledge", defaultSessionFor(server), step.body)
+		_ = response.Body.Close()
+		if response.StatusCode != step.want {
+			t.Errorf("acknowledge with body %q status = %d, want %d", step.body, response.StatusCode, step.want)
+		}
+	}
+}
+
+// The staleness check skips clusters that are already unreachable. An outage
+// that began inside the cooldown of an earlier one was therefore never
+// announced, however long it lasted.
+func TestSecondOutageIsAnnouncedAfterTheCooldown(t *testing.T) {
+	_, srv := newLogTestServer(t, &config.Config{})
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if err := srv.store.CreateCluster(ctx, types.Cluster{ID: "edge", Name: "edge", Health: types.HealthHealthy, RegisteredAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.store.UpsertAlertRule(ctx, types.AlertRule{
+		ID: "fleet-health-unreachable", Name: "Cluster unreachable", Health: types.HealthUnreachable,
+		Severity: types.AlertSeverityCritical, CooldownSeconds: 1, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	goSilent := func() {
+		t.Helper()
+		// The heartbeat is recent, and the check runs as if an hour had passed.
+		if err := srv.store.UpdateHealth(ctx, "edge", types.HealthHealthy, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		cluster, err := srv.store.GetCluster(ctx, "edge")
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv.alerts.Evaluate(ctx, cluster)
+		srv.markStaleClusters(ctx, time.Now().UTC().Add(time.Hour))
+	}
+	alerts := func() int {
+		t.Helper()
+		history, err := srv.store.ListAlerts(ctx, "", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(history)
+	}
+
+	goSilent()
+	goSilent()
+	if got := alerts(); got != 1 {
+		t.Fatalf("alerts inside the cooldown = %d, want 1", got)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	for range 3 {
+		srv.markStaleClusters(ctx, time.Now().UTC().Add(time.Hour))
+	}
+	if got := alerts(); got != 2 {
+		t.Fatalf("alerts after the cooldown = %d, want 2: one per outage", got)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	srv.markStaleClusters(ctx, time.Now().UTC().Add(time.Hour))
+	if got := alerts(); got != 2 {
+		t.Fatalf("alerts for the same outage = %d, want still 2", got)
 	}
 }

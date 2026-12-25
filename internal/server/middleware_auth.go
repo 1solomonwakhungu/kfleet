@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -13,6 +14,10 @@ import (
 
 const sessionCookieName = "kfleet_session"
 const csrfHeaderName = "X-Kfleet-CSRF"
+
+// streamSessionCheckInterval bounds how long a live stream can outlast the
+// session that opened it.
+const streamSessionCheckInterval = 5 * time.Second
 
 func (s *Server) setSessionCookie(w http.ResponseWriter, rawToken string, expiresAt time.Time) {
 	maxAge := int(time.Until(expiresAt).Seconds())
@@ -95,6 +100,50 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 		}
 
 		next(w, r.WithContext(withAuthenticatedUser(r.Context(), user)))
+	}
+}
+
+// requireAuthStream wraps a long-lived handler with requireAuth and ends the
+// request once the session is signed out, expired, or belongs to a user who
+// was disabled or deleted. Without it a stream outlives the access it was
+// opened with, because requireAuth only runs when a request starts.
+func (s *Server) requireAuthStream(next http.HandlerFunc) http.HandlerFunc {
+	return s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.DemoMode {
+			next(w, r)
+			return
+		}
+		cookie, err := r.Cookie(sessionCookieName)
+		if err != nil {
+			api.WriteError(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		go s.cancelWhenSessionEnds(ctx, cancel, auth.HashToken(cookie.Value))
+		next(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) cancelWhenSessionEnds(ctx context.Context, cancel context.CancelFunc, tokenHash string) {
+	ticker := time.NewTicker(streamSessionCheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			user, err := s.store.GetSessionUser(ctx, tokenHash, time.Now().UTC())
+			if errors.Is(err, store.ErrNotFound) || (err == nil && user.Disabled) {
+				cancel()
+				return
+			}
+			// A database hiccup says nothing about the session, so the
+			// stream stays open and the next tick checks again.
+			if err != nil && ctx.Err() == nil {
+				s.logger.Warn("failed to recheck the session of a live stream", "error", err)
+			}
+		}
 	}
 }
 

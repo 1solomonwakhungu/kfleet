@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Button, Flash, FormControl, Heading, Text, TextInput } from '@primer/react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 
 import { useAuth } from '../auth/AuthContext'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
@@ -10,14 +10,11 @@ import styles from './Login.module.css'
 export function Login() {
   useDocumentTitle('Sign in · kfleet')
   const { user, login } = useAuth()
-  const navigate = useNavigate()
   const location = useLocation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  if (user) return <Navigate to="/" replace />
 
   const requestedDestination =
     typeof location.state === 'object' &&
@@ -32,6 +29,8 @@ export function Login() {
       ? requestedDestination
       : '/'
 
+  if (user) return <Navigate to={destination} replace />
+
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (submitting) return
@@ -39,7 +38,6 @@ export function Login() {
     setError(null)
     try {
       await login(username.trim(), password)
-      navigate(destination, { replace: true })
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : 'Sign in failed.')
     } finally {

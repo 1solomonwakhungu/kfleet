@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -241,6 +242,9 @@ type sqliteStore struct {
 
 // Open opens a SQLite database at dbPath and applies its schema migrations.
 func Open(dbPath string) (Store, error) {
+	if err := prepareDatabaseFile(dbPath); err != nil {
+		return nil, fmt.Errorf("open sqlite database: %w", err)
+	}
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite database: %w", err)
@@ -337,6 +341,7 @@ func Open(dbPath string) (Store, error) {
 		{table: "snapshot_pods", name: "host_ipc", definition: "INTEGER NOT NULL DEFAULT 0"},
 		{table: "snapshot_deployments", name: "config_hash", definition: "TEXT NOT NULL DEFAULT ''"},
 		{table: "snapshot_deployments", name: "images", definition: "TEXT NOT NULL DEFAULT '[]'"},
+		{table: "snapshot_events", name: "involved_object", definition: "TEXT NOT NULL DEFAULT ''"},
 	} {
 		if err := ensureColumn(db, column.table, column.name, column.definition); err != nil {
 			_ = db.Close()
@@ -359,6 +364,25 @@ func Open(dbPath string) (Store, error) {
 // journaling is unsupported.
 func isInMemoryPath(dbPath string) bool {
 	return dbPath == ":memory:" || strings.HasPrefix(dbPath, "file::memory:") || strings.Contains(dbPath, "mode=memory")
+}
+
+// prepareDatabaseFile creates a missing database file that only its owner can
+// read, because it stores password hashes. SQLite gives the -wal and -shm files
+// the same mode. It also turns an unusable path into an error that names the
+// path and the reason, which SQLite reports as "out of memory".
+func prepareDatabaseFile(dbPath string) error {
+	if isInMemoryPath(dbPath) || strings.HasPrefix(dbPath, "file:") {
+		return nil
+	}
+	path, _, _ := strings.Cut(dbPath, "?")
+	if path == "" {
+		return nil
+	}
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	return file.Close()
 }
 
 func (s *sqliteStore) CreateCluster(ctx context.Context, cluster types.Cluster) error {
@@ -384,6 +408,9 @@ func (s *sqliteStore) CreateCluster(ctx context.Context, cluster types.Cluster) 
 		cluster.LastHeartbeat,
 		string(labels),
 	)
+	if isUniqueViolation(err) {
+		return ErrConflict
+	}
 	if err != nil {
 		return fmt.Errorf("create cluster: %w", err)
 	}
@@ -485,11 +512,31 @@ func (s *sqliteStore) ListClustersForTenant(ctx context.Context, tenantID string
 }
 
 func (s *sqliteStore) DeleteCluster(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, "DELETE FROM clusters WHERE id = ?", id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin cluster deletion: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, "DELETE FROM clusters WHERE id = ?", id)
 	if err != nil {
 		return fmt.Errorf("delete cluster: %w", err)
 	}
-	return requireAffectedRow(result)
+	if err := requireAffectedRow(result); err != nil {
+		return err
+	}
+	// Alerts outlive the cluster, but no later health change can resolve them.
+	now := time.Now().UTC()
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE alerts SET status = ?, resolved_at = ?, updated_at = ?
+		WHERE cluster_id = ? AND status IN (?, ?)`,
+		types.AlertStatusResolved, now, now, id, types.AlertStatusFiring, types.AlertStatusAcknowledged,
+	); err != nil {
+		return fmt.Errorf("resolve alerts of deleted cluster: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit cluster deletion: %w", err)
+	}
+	return nil
 }
 
 func (s *sqliteStore) UpdateHealth(
@@ -743,10 +790,10 @@ func (s *sqliteStore) ReplaceSnapshot(
 	for index, event := range snapshot.Events {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO snapshot_events (
-				cluster_id, sequence, namespace, reason, message, type, count, last_timestamp
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				cluster_id, sequence, namespace, reason, message, type, involved_object, count, last_timestamp
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, index, event.Namespace, event.Reason, event.Message,
-			event.Type, event.Count, event.LastTimestamp); err != nil {
+			event.Type, event.InvolvedObject, event.Count, event.LastTimestamp); err != nil {
 			return fmt.Errorf("insert snapshot event: %w", err)
 		}
 	}
@@ -917,7 +964,7 @@ func (s *sqliteStore) ListDeployments(ctx context.Context, clusterID, namespace 
 
 func (s *sqliteStore) ListEvents(ctx context.Context, clusterID, namespace string) ([]types.Event, error) {
 	query := `
-		SELECT namespace, reason, message, type, count, last_timestamp
+		SELECT namespace, reason, message, type, involved_object, count, last_timestamp
 		FROM snapshot_events WHERE cluster_id = ?`
 	args := []any{clusterID}
 	if namespace != "" {
@@ -934,7 +981,7 @@ func (s *sqliteStore) ListEvents(ctx context.Context, clusterID, namespace strin
 	events := make([]types.Event, 0)
 	for rows.Next() {
 		event := types.Event{ClusterID: clusterID}
-		if err := rows.Scan(&event.Namespace, &event.Reason, &event.Message, &event.Type, &event.Count, &event.LastTimestamp); err != nil {
+		if err := rows.Scan(&event.Namespace, &event.Reason, &event.Message, &event.Type, &event.InvolvedObject, &event.Count, &event.LastTimestamp); err != nil {
 			return nil, fmt.Errorf("scan snapshot event: %w", err)
 		}
 		events = append(events, event)
@@ -1194,20 +1241,46 @@ func (s *sqliteStore) ListUsers(ctx context.Context) ([]types.User, error) {
 	return users, nil
 }
 
-func (s *sqliteStore) UpdateUser(ctx context.Context, id string, role types.Role, disabled bool) error {
-	return s.withLastAdminGuard(ctx, id, role, disabled, func(tx *sql.Tx) error {
+func (s *sqliteStore) UpdateUser(ctx context.Context, id string, role types.Role, disabled *bool) error {
+	keepsAdmin := func(current types.Role, currentlyDisabled bool) bool {
+		if role != "" {
+			current = role
+		}
+		if disabled != nil {
+			currentlyDisabled = *disabled
+		}
+		return current == types.RoleAdmin && !currentlyDisabled
+	}
+	return s.withLastAdminGuard(ctx, id, keepsAdmin, func(tx *sql.Tx) error {
+		var disabledValue any
+		if disabled != nil {
+			disabledValue = boolInt(*disabled)
+		}
 		result, err := tx.ExecContext(ctx, `
-			UPDATE users SET role = ?, disabled = ?, updated_at = ? WHERE id = ?`,
-			role, boolInt(disabled), time.Now().UTC(), id)
+			UPDATE users
+			SET role = COALESCE(NULLIF(?, ''), role), disabled = COALESCE(?, disabled), updated_at = ?
+			WHERE id = ?`,
+			string(role), disabledValue, time.Now().UTC(), id)
 		if err != nil {
 			return fmt.Errorf("update user: %w", err)
 		}
-		return requireAffectedRow(result)
+		if err := requireAffectedRow(result); err != nil {
+			return err
+		}
+		if disabled == nil || !*disabled {
+			return nil
+		}
+		// Otherwise enabling the account later would revive old sessions.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+			return fmt.Errorf("delete sessions of disabled user: %w", err)
+		}
+		return nil
 	})
 }
 
 func (s *sqliteStore) DeleteUser(ctx context.Context, id string) error {
-	return s.withLastAdminGuard(ctx, id, "", true, func(tx *sql.Tx) error {
+	removed := func(types.Role, bool) bool { return false }
+	return s.withLastAdminGuard(ctx, id, removed, func(tx *sql.Tx) error {
 		result, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
 		if err != nil {
 			return fmt.Errorf("delete user: %w", err)
@@ -1248,14 +1321,13 @@ func (s *sqliteStore) ResetUserPassword(ctx context.Context, id, passwordHash st
 }
 
 // withLastAdminGuard runs mutate inside a transaction that first checks
-// whether id currently is an enabled admin and, if so, whether newRole and
-// newDisabled would leave it (or removal, when newDisabled is passed as
-// true with an empty newRole) as anything but an enabled admin. If so it
-// requires at least one other enabled admin to remain, returning
+// whether id currently is an enabled admin and, if so, whether staysAdmin says
+// it remains one, given its current role and disabled state. If it does not,
+// the guard requires at least one other enabled admin, returning
 // ErrLastAdmin otherwise. The check and mutation run in a single
 // transaction so concurrent requests cannot race past the check together
 // and leave the hub with zero enabled admins.
-func (s *sqliteStore) withLastAdminGuard(ctx context.Context, id string, newRole types.Role, newDisabled bool, mutate func(tx *sql.Tx) error) error {
+func (s *sqliteStore) withLastAdminGuard(ctx context.Context, id string, staysAdmin func(role types.Role, disabled bool) bool, mutate func(tx *sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
@@ -1273,8 +1345,7 @@ func (s *sqliteStore) withLastAdminGuard(ctx context.Context, id string, newRole
 	}
 
 	wasEnabledAdmin := currentRole == string(types.RoleAdmin) && currentDisabled == 0
-	staysEnabledAdmin := newRole == types.RoleAdmin && !newDisabled
-	if wasEnabledAdmin && !staysEnabledAdmin {
+	if wasEnabledAdmin && !staysAdmin(types.Role(currentRole), currentDisabled != 0) {
 		var enabledAdmins int
 		if err := tx.QueryRowContext(ctx, `
 			SELECT COUNT(*) FROM users WHERE role = ? AND disabled = 0`, types.RoleAdmin).Scan(&enabledAdmins); err != nil {

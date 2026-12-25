@@ -234,7 +234,7 @@ func TestRBACDisabledUserSessionIsRejected(t *testing.T) {
 	user := createTestUser(t, st, types.RoleOperator)
 	cookie := createTestSession(t, st, user)
 
-	if err := st.UpdateUser(context.Background(), user.ID, types.RoleOperator, true); err != nil {
+	if err := st.UpdateUser(context.Background(), user.ID, types.RoleOperator, new(true)); err != nil {
 		t.Fatalf("UpdateUser() disabling account error = %v", err)
 	}
 

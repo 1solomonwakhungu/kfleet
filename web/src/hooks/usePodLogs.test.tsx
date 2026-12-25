@@ -83,6 +83,31 @@ describe('usePodLogs', () => {
     );
   });
 
+  it('forwards previous, tailLines, and sinceSeconds params to the SSE stream and failure lookup', async () => {
+    const eventSource = installFakeEventSource();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: 'previous terminated container not found' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result } = renderHook(() =>
+      usePodLogs({ ...options, follow: false, previous: true, tailLines: 500, sinceSeconds: 900 }),
+    );
+
+    expect(eventSource.instances[0].url).toBe(
+      '/api/v1/clusters/cluster-1/pods/apps/api/logs?follow=false&previous=true&tailLines=500&sinceSeconds=900',
+    );
+
+    act(() => eventSource.instances[0].emitTerminalError());
+    await waitFor(() => expect(result.current.status).toBe('unavailable'));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/clusters/cluster-1/pods/apps/api/logs?follow=false&previous=true&tailLines=500&sinceSeconds=900',
+      expect.objectContaining({ headers: { Accept: 'application/json' } }),
+    );
+    expect(result.current.error).toBe('previous terminated container not found');
+  });
+
   it('collects streamed lines and ends cleanly on the end event', async () => {
     const eventSource = installFakeEventSource();
     const { result } = renderHook(() => usePodLogs(options));
@@ -142,6 +167,66 @@ describe('usePodLogs', () => {
     act(() => eventSource.instances[0].emitTransientError());
     await waitFor(() => expect(result.current.status).toBe('reconnecting'));
     expect(result.current.error).toMatch(/reconnecting/i);
+  });
+
+  it('does not repeat lines the hub replays after a reconnect', async () => {
+    const eventSource = installFakeEventSource();
+    const { result } = renderHook(() => usePodLogs(options));
+    const source = eventSource.instances[0];
+    act(() => {
+      source.emitOpen();
+      source.emitMessage('alpha');
+      source.emitMessage('bravo');
+    });
+
+    act(() => source.emitTransientError());
+    expect(result.current.lines).toEqual(['alpha', 'bravo']);
+
+    act(() => {
+      source.emitOpen();
+      source.emitMessage('alpha');
+      source.emitMessage('bravo');
+      source.emitMessage('charlie');
+    });
+    expect(result.current.lines).toEqual(['alpha', 'bravo', 'charlie']);
+  });
+
+  it('does not repeat lines when the caller retries', async () => {
+    const eventSource = installFakeEventSource();
+    const { result } = renderHook(() => usePodLogs(options));
+    act(() => {
+      eventSource.instances[0].emitOpen();
+      eventSource.instances[0].emitMessage('alpha');
+      eventSource.instances[0].emit('stream-error', JSON.stringify({ message: 'the agent log channel closed' }));
+    });
+    expect(result.current.lines).toEqual(['alpha']);
+
+    act(() => result.current.retry());
+    act(() => {
+      eventSource.instances[1].emitOpen();
+      eventSource.instances[1].emitMessage('alpha');
+      eventSource.instances[1].emitMessage('bravo');
+    });
+    expect(result.current.lines).toEqual(['alpha', 'bravo']);
+  });
+
+  it.each(['retry', 'reconnect'])('keeps the lines of a pod that is gone after a %s', (trigger) => {
+    const eventSource = installFakeEventSource();
+    const { result } = renderHook(() => usePodLogs(options));
+    act(() => {
+      eventSource.instances[0].emitOpen();
+      eventSource.instances[0].emitMessage('panic: out of memory');
+      if (trigger === 'reconnect') eventSource.instances[0].emitTransientError();
+    });
+    if (trigger === 'retry') act(() => result.current.retry());
+
+    const source = eventSource.instances.at(-1)!;
+    act(() => {
+      source.emitOpen();
+      source.emit('stream-error', JSON.stringify({ message: 'pods "web-1" not found' }));
+    });
+    expect(result.current.status).toBe('unavailable');
+    expect(result.current.lines).toEqual(['panic: out of memory']);
   });
 
   it('opens a new stream when the caller retries', async () => {

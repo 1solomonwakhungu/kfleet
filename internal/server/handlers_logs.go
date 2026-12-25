@@ -184,6 +184,8 @@ func (s *Server) handleClusterPodLogs(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-s.stopping:
+			return
 		case <-keepAlive.C:
 			if _, err := fmt.Fprint(w, ": keep-alive\n\n"); err != nil {
 				return
@@ -243,6 +245,8 @@ func (s *Server) streamDemoPodLogs(w http.ResponseWriter, r *http.Request, flush
 	for index := backlog; ; index++ {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-s.stopping:
 			return
 		case now := <-ticker.C:
 			if err := writeSSEData(w, demoLogLine(request, now.UTC(), index)); err != nil {

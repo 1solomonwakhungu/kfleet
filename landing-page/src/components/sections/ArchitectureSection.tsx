@@ -52,7 +52,7 @@ const NODE_PADDING_X = 16
 const NODE_PADDING_TOP = 10
 
 const HUB_LINES: readonly NodeLine[] = [
-  { kind: 'kicker', text: '14 MB static Go binary' },
+  { kind: 'kicker', text: '16 MB static Go binary' },
   { kind: 'hubTitle', text: 'kfleet hub' },
   { kind: 'copy', text: 'UI · API · Log relay · 7 drift checks' },
   { kind: 'meta', text: 'Holds zero Kubernetes credentials' },
@@ -90,7 +90,7 @@ const WIDE_LAYOUT: DiagramLayout = {
       lines: [
         { kind: 'title', text: 'AI clients' },
         { kind: 'copy', text: 'kfleet mcp (stdio)' },
-        { kind: 'meta', text: '9 read-only tools · read_only user' },
+        { kind: 'meta', text: '13 read-only tools · read_only user' },
       ],
     },
     { x: 342, y: 96, width: 276, height: 208, tone: 'hub', lines: HUB_LINES },
@@ -144,7 +144,7 @@ const TALL_LAYOUT: DiagramLayout = {
       lines: [
         { kind: 'title', text: 'AI clients' },
         { kind: 'copy', text: 'kfleet mcp (stdio)' },
-        { kind: 'meta', text: '9 read-only tools' },
+        { kind: 'meta', text: '13 read-only tools' },
       ],
     },
     { x: 32, y: 130, width: 280, height: 190, tone: 'hub', lines: HUB_LINES },
@@ -175,7 +175,7 @@ const TALL_LAYOUT: DiagramLayout = {
 
 const DIAGRAM_TITLE = 'kfleet zero-kubeconfig system topology'
 const DIAGRAM_DESCRIPTION =
-  'Operators and AI clients connect to one 14 MB kfleet hub over authenticated sessions and read-only MCP tools. Approved agents inside production, staging, and edge clusters open outbound HTTPS and WebSocket connections to the hub using only three read-only RBAC rules. The hub stores snapshots and a 90-day timeline in SQLite and holds zero Kubernetes credentials.'
+  'Operators and AI clients connect to one 16 MB kfleet hub over authenticated sessions and read-only MCP tools. Approved agents inside production, staging, and edge clusters open outbound HTTPS and WebSocket connections to the hub using only three read-only RBAC rules. The hub stores snapshots and a 90-day timeline in SQLite and holds zero Kubernetes credentials.'
 
 const PILLAR_TONES: readonly SurfaceTone[] = ['neutral', 'warm', 'sky']
 

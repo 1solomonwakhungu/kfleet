@@ -8,9 +8,12 @@ methods and `server.New`), so it matches the code on `main`.
   `/ws/clusters` sit outside it.
 - All request and response bodies are JSON (`application/json`) except where
   noted: the two streaming endpoints are WebSocket and Server-Sent Events.
-- Every `/api/v1` route validates the `X-Kfleet-Tenant-ID` header for tenant
-  scoping (see [Policy and configuration drift](policy-drift.md#tenant-isolation)).
+  Agent deregistration and policy findings answer with an empty body.
+- Cluster, agent, alert, policy, and timeline routes are scoped by the
+  `X-Kfleet-Tenant-ID` header (see [Policy and configuration drift](policy-drift.md#tenant-isolation)).
   A missing header means the `default` tenant. Invalid values return `400`.
+  Users, the audit log, alert rules, and the registration token belong to the
+  whole hub and ignore the header.
 - Agent-facing routes authenticate with bearer tokens, never user sessions.
 - The hub stamps every response with an `X-Request-ID` header: an incoming
   well-formed header (128 bytes max) is honored, otherwise a UUID is
@@ -99,7 +102,7 @@ query fails is omitted rather than misreported as zero. Set
 | `GET` | `/api/v1/auth/me` | Session | — | `200` user object | Current user's identity and role. |
 | `GET` | `/api/v1/users` | Admin | — | `200` `{users:[...]}` | List accounts. |
 | `POST` | `/api/v1/users` | Admin | `{username, email, password, role}` | `201` user object | Create a user. Password must be 12–72 bytes; role is `admin`, `operator`, or `read_only`; `409` when username or email exists. |
-| `PATCH` | `/api/v1/users/{id}` | Admin | `{role, disabled}` | `200` user object | Change role or disable. `409` when the change would remove the last enabled admin. |
+| `PATCH` | `/api/v1/users/{id}` | Admin | `{role?, disabled?}` | `200` user object | Change the role, the disabled status, or both. A field you leave out keeps its value. `409` when the change would remove the last enabled admin. |
 | `DELETE` | `/api/v1/users/{id}` | Admin | — | `204` | Delete a user. `409` for self-deletion or last-admin removal. |
 | `PATCH` | `/api/v1/users/{id}/password` | Self (any role), or Admin for others | `{currentPassword?, newPassword}` | `204` | Self-changes must verify `currentPassword` (`401` when wrong); admins omit it. Passwords must be 12–72 bytes. Invalidates all sessions for the target account. |
 | `GET` | `/api/v1/audit?limit=100` | Admin | — | `200` `{events:[...]}` | Newest audit entries. `limit` is 1–1000, default 100. |
@@ -116,14 +119,14 @@ lifecycle.
 | --- | --- | --- | --- | --- | --- |
 | `GET` | `/api/v1/clusters` | Session | — | `200` `{clusters:[...]}` | List clusters in the tenant. |
 | `GET` | `/api/v1/clusters/{id}` | Session | — | `200` cluster | One cluster by ID; `404` when unknown or outside the tenant. |
-| `POST` | `/api/v1/clusters/register` | Operator or higher | `{name, labels}` | `201` `{clusterId, token}` | Operator-driven registration; the agent token is approved immediately and shown once. |
+| `POST` | `/api/v1/clusters/register` | Operator or higher | `{name, labels}` | `201` `{clusterId, token}` | Operator-driven registration; the agent token is approved immediately and shown once. `409` when the name is already registered. |
 | `DELETE` | `/api/v1/clusters/{id}` | Operator or higher | — | `204` | Remove a cluster and its inventory. |
 | `GET` | `/api/v1/clusters/{id}/status` | Session | — | `200` `{cluster, nodes}` | Cluster summary with node list. |
 | `GET` | `/api/v1/clusters/{id}/pods` | Session | — | `200` pod array | Latest snapshot pods; optional `?namespace=`. |
 | `GET` | `/api/v1/clusters/{id}/services` | Session | — | `200` service array | Latest snapshot services; optional `?namespace=`. |
 | `GET` | `/api/v1/clusters/{id}/deployments` | Session | — | `200` deployment array | Latest snapshot deployments; optional `?namespace=`. |
 | `GET` | `/api/v1/clusters/{id}/namespaces` | Session | — | `200` namespace array | Latest snapshot namespaces. |
-| `GET` | `/api/v1/clusters/{id}/events` | Session | — | `200` event array | Kubernetes events from the latest snapshot; optional `?namespace=`. |
+| `GET` | `/api/v1/clusters/{id}/events` | Session | — | `200` event array | Kubernetes events from the latest snapshot; optional `?namespace=`. The agent sends at most 100; when there are more, it drops other events before warnings. `involvedObject` names the object, such as `Pod/api-1`. |
 
 ## Agent endpoints
 
@@ -138,7 +141,7 @@ user sessions.
 | `POST` | `/api/v1/agents/heartbeat` | Agent bearer | `{clusterId, nodeCount, podCount, healthyNodes, version}` | `200` cluster | Legacy count-based heartbeat; updates health and snapshot counters. `403` while pending approval. |
 | `POST` | `/api/v1/agents/{id}/heartbeat` | Agent bearer | — | `200` `{clusterId, approved}` | Liveness heartbeat; also how a pending agent learns it was approved. |
 | `POST` | `/api/v1/agents/{id}/deregister` | Agent bearer | — | `200` | Mark the cluster unreachable on agent shutdown. |
-| `POST` | `/api/v1/clusters/{id}/status` | Agent bearer | Full snapshot (nodes, pods, services, deployments, namespaces, events, versions) | `200` cluster | Snapshot ingestion. Bodies over 4 MiB return `413`; malformed JSON returns `400`. |
+| `POST` | `/api/v1/clusters/{id}/status` | Agent bearer | Full snapshot (nodes, pods, services, deployments, namespaces, events, versions) | `200` cluster | Snapshot ingestion; fields the hub does not know are ignored, so use the names in `ClusterSnapshotRequest` in [`pkg/api/api.go`](../pkg/api/api.go). Bodies over 4 MiB return `413`; malformed JSON returns `400`. |
 
 ## Timeline and policy findings
 
@@ -146,7 +149,10 @@ user sessions.
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/timeline` | Session | Fleet-wide operational events. |
 | `GET` | `/api/v1/clusters/{id}/timeline` | Session | Operational events for one cluster ID or name. |
-| `POST` | `/api/v1/clusters/{id}/policy-findings` | Agent bearer | Append an idempotent policy finding to the timeline. |
+| `POST` | `/api/v1/clusters/{id}/policy-findings` | Agent bearer | Append an idempotent policy finding from another tool to the timeline. |
+
+The results of the built-in policies are not written to the timeline. Read them
+from `GET /api/v1/policies/results`.
 
 Timeline reads return `{ "events": [...], "nextCursor": 123 }` newest first
 (`nextCursor` is omitted on the last page). Query parameters:
@@ -168,7 +174,7 @@ duplicating; a first-time finding returns `201`.
 | `GET` | `/api/v1/alerts?status=&limit=` | Session | — | `200` `{alerts:[...]}` | Alert history. `status` is `firing`, `acknowledged`, or `resolved`; `limit` is 1–500, default 100. |
 | `POST` | `/api/v1/alerts/{id}/acknowledge` | Operator or higher | `{acknowledgedBy}` (optional) | `200` alert | Acknowledge a firing alert; the acting username is recorded as the acknowledger. `409` when it is not firing; `404` when unknown. |
 | `GET` | `/api/v1/alert-rules` | Session | — | `200` `{rules:[...]}` | List health alert rules. |
-| `PUT` | `/api/v1/alert-rules/{id}` | Admin | `{name, health, severity, cooldownSeconds, enabled}` | `200` saved rule | Create or replace a rule. `health` is `degraded` or `unreachable`; `severity` is `warning` or `critical`; `cooldownSeconds` is 0–2592000. Unknown fields return `400`. |
+| `PUT` | `/api/v1/alert-rules/{id}` | Admin | `{name, health, severity, cooldownSeconds, enabled}` | `200` saved rule | Create or replace a rule. `health` is `degraded` or `unreachable`; `severity` is `warning` or `critical`; `cooldownSeconds` is 0–2592000. Every field is required, and unknown fields return `400`. |
 
 Lifecycle, deduplication, and signed webhook delivery are documented in
 [Fleet health alerts](alerts.md).

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -130,7 +131,7 @@ func Load() (*Config, error) {
 		DBPath:                 envOrDefault("KFLEET_DB_PATH", defaultDBPath),
 		LogLevel:               envOrDefault("KFLEET_LOG_LEVEL", defaultLogLevel),
 		HeartbeatInterval:      heartbeatInterval,
-		RegistrationToken:      os.Getenv("KFLEET_REGISTRATION_TOKEN"),
+		RegistrationToken:      credentialEnv("KFLEET_REGISTRATION_TOKEN"),
 		DemoMode:               demoMode,
 		AlertWebhookURL:        webhookURL,
 		AlertWebhookSecret:     webhookSecret,
@@ -141,9 +142,9 @@ func Load() (*Config, error) {
 		MetricsDisabled:        metricsDisabled,
 		SessionDuration:        sessionDuration,
 		SessionCookieSecure:    os.Getenv("KFLEET_SESSION_COOKIE_INSECURE") != "true",
-		BootstrapAdminUsername: os.Getenv("KFLEET_BOOTSTRAP_ADMIN_USERNAME"),
-		BootstrapAdminEmail:    os.Getenv("KFLEET_BOOTSTRAP_ADMIN_EMAIL"),
-		BootstrapAdminPassword: os.Getenv("KFLEET_BOOTSTRAP_ADMIN_PASSWORD"),
+		BootstrapAdminUsername: credentialEnv("KFLEET_BOOTSTRAP_ADMIN_USERNAME"),
+		BootstrapAdminEmail:    credentialEnv("KFLEET_BOOTSTRAP_ADMIN_EMAIL"),
+		BootstrapAdminPassword: credentialEnv("KFLEET_BOOTSTRAP_ADMIN_PASSWORD"),
 	}, nil
 }
 
@@ -157,6 +158,11 @@ func positiveDurationEnv(key string, fallback time.Duration) (time.Duration, err
 		return 0, fmt.Errorf("%s must be a positive duration", key)
 	}
 	return parsed, nil
+}
+
+// credentialEnv ignores the line break that a Secret or file often ends with.
+func credentialEnv(key string) string {
+	return strings.TrimRight(os.Getenv(key), "\r\n")
 }
 
 func envOrDefault(key, fallback string) string {

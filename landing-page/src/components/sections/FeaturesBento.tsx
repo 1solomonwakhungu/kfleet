@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { ArrowUpRight, Check, FileCode2, Users } from 'lucide-react'
 import { CodeBlock } from '@/components/code-block'
 import { Section, SectionHeader } from '@/components/section'
 import { TonalChip, type TonalChipTone } from '@/components/tonal/chip'
@@ -9,6 +9,7 @@ import {
   type PolicyStatus,
   type SampleEventStatus,
 } from '@/content/siteCopy'
+import { capture } from '@/lib/posthog'
 import { cn } from '@/lib/utils'
 
 const EVENT_TONE: Record<SampleEventStatus, { dot: string; chip: TonalChipTone }> = {
@@ -274,6 +275,103 @@ function AlertsLogsCard() {
   )
 }
 
+function SharingCard() {
+  const card = siteCopy.features.sharingCard
+
+  return (
+    <SurfaceTile
+      tone="sky"
+      padding="lg"
+      className="grid gap-8 lg:col-span-12 lg:grid-cols-12 lg:items-center"
+    >
+      <div className="flex flex-col gap-3.5 lg:col-span-6">
+        <TonalChip tone="blue" className="w-fit">
+          {card.badge}
+        </TonalChip>
+        <h3 className="t-headline text-[24px] text-balance sm:text-[28px]">{card.title}</h3>
+        <p className="t-body text-[14.5px] text-pretty">{card.description}</p>
+        <ul className="mt-1 grid gap-x-4 gap-y-2.5 sm:grid-cols-2">
+          {card.highlights.map((highlight) => (
+            <li
+              key={highlight}
+              className="flex items-start gap-2 text-[14px] font-medium text-[var(--t-ink)]"
+            >
+              <Check
+                aria-hidden="true"
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--t-chip-mint-fg)]"
+              />
+              <span>{highlight}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="min-w-0 overflow-hidden rounded-[20px] border border-[var(--t-border-subtle)] bg-[var(--t-elevated)] lg:col-span-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--t-border-subtle)] bg-[var(--t-surface)] px-4 py-3">
+          <span className="inline-flex min-w-0 items-center gap-2 font-mono text-[12.5px] font-medium text-[var(--t-ink)]">
+            <FileCode2 aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--t-blue)]" />
+            <span className="truncate">{card.artifactFilename}</span>
+          </span>
+          <span className="font-mono text-[11.5px] text-[var(--t-ink-muted)]">
+            {card.artifactMeta}
+          </span>
+        </div>
+
+        <dl className="divide-y divide-[var(--t-border-subtle)] text-[13px]">
+          <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <dt className="font-medium text-[var(--t-ink-muted)]">Cluster</dt>
+            <dd className="inline-flex items-center gap-2 font-mono text-[12.5px] text-[var(--t-ink)]">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full bg-[var(--t-chip-warning-fg)]"
+              />
+              {card.artifactCluster}
+            </dd>
+          </div>
+          <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <dt className="font-medium text-[var(--t-ink-muted)]">Top finding</dt>
+            <dd className="inline-flex items-center gap-2 font-mono text-[12.5px] text-[var(--t-ink)]">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full bg-[var(--t-chip-danger-fg)]"
+              />
+              {card.artifactFinding}
+            </dd>
+          </div>
+          <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <dt className="shrink-0 font-medium text-[var(--t-ink-muted)]">Policy drift</dt>
+            <dd className="min-w-0 font-mono text-[12px] break-words text-[var(--t-ink-secondary)] sm:text-right">
+              {card.artifactPolicy}
+            </dd>
+          </div>
+          <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <dt className="font-medium text-[var(--t-ink-muted)]">Deep UI link</dt>
+            <dd className="min-w-0">
+              <a
+                href={card.artifactDeepLink}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => capture('features_snapshot_demo_clicked')}
+                className="inline-flex max-w-full items-center gap-1 font-mono text-[12px] font-medium text-[var(--t-blue)] hover:text-[var(--t-blue-hover)] hover:underline underline-offset-4"
+              >
+                <span className="truncate">{card.artifactDeepLink}</span>
+                <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              </a>
+            </dd>
+          </div>
+        </dl>
+
+        <div className="flex items-center justify-between gap-3 border-t border-[var(--t-border-subtle)] bg-[var(--t-surface)]/70 px-4 py-2.5">
+          <TonalChip tone="mint" className="text-[11.5px]">
+            <Users aria-hidden="true" />
+            {card.seatBadge}
+          </TonalChip>
+        </div>
+      </div>
+    </SurfaceTile>
+  )
+}
+
 export function FeaturesBento() {
   const { features } = siteCopy
 
@@ -290,6 +388,7 @@ export function FeaturesBento() {
         <OfflineHistoryCard />
         <PolicyCard />
         <AlertsLogsCard />
+        <SharingCard />
       </div>
     </Section>
   )

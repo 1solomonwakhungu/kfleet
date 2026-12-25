@@ -10,7 +10,7 @@ import { PermissionNotice } from '../components/admin/PermissionNotice'
 import { useUsers } from '../hooks/useUsers'
 import { adminApi } from '../lib/adminApi'
 import { isAbortError, messageFrom } from '../lib/errors'
-import { roleLabels, roleOptions, type Role, type UserAccount } from '../types/admin'
+import { roleLabels, roleOptions, type Role, type UpdateUserInput, type UserAccount } from '../types/admin'
 import layout from '../styles/layout.module.css'
 import styles from './Users.module.css'
 
@@ -57,6 +57,7 @@ export function UsersPage() {
   const [resetError, setResetError] = useState<string | null>(null)
   const [resetPassword, setResetPassword] = useState<{ username: string; password: string } | null>(null)
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
 
   const sortedUsers = useMemo(
     () => [...users].sort((a, b) => a.username.localeCompare(b.username)),
@@ -64,15 +65,12 @@ export function UsersPage() {
   )
 
   const mutate = useCallback(
-    async (target: UserAccount, changes: { role?: Role; disabled?: boolean }) => {
+    async (target: UserAccount, changes: UpdateUserInput) => {
       setBusyId(target.id)
       setActionError(null)
       setStatus(null)
       try {
-        const updated = await adminApi.updateUser(target.id, {
-          role: changes.role ?? target.role,
-          disabled: changes.disabled ?? target.disabled,
-        })
+        const updated = await adminApi.updateUser(target.id, changes)
         replaceUser(updated)
         setStatus(`${updated.username} was updated.`)
       } catch (caught) {
@@ -110,6 +108,7 @@ export function UsersPage() {
       await adminApi.resetUserPassword(pendingReset.id, input)
       setResetPassword({ username: pendingReset.username, password: newPassword })
       setCopied(false)
+      setCopyFailed(false)
       setPendingReset(null)
       setStatus(null)
       await reload()
@@ -125,8 +124,10 @@ export function UsersPage() {
     try {
       await navigator.clipboard.writeText(resetPassword.password)
       setCopied(true)
+      setCopyFailed(false)
     } catch {
       setCopied(false)
+      setCopyFailed(true)
     }
   }, [resetPassword])
 
@@ -184,6 +185,7 @@ export function UsersPage() {
               {copied ? 'Copied' : 'Copy'}
             </Button>
           </div>
+          {copyFailed && <Text>The browser did not allow copying. Select the password and copy it by hand.</Text>}
         </section>
       )}
 
@@ -240,6 +242,7 @@ export function UsersPage() {
                           <td>
                             <Select
                               aria-label={`Role for ${account.username}`}
+                              className={styles.roleSelect}
                               value={account.role}
                               disabled={busy}
                               onChange={(event) => void mutate(account, { role: event.target.value as Role })}

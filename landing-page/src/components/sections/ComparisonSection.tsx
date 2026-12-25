@@ -16,7 +16,7 @@ function ComparisonValue({ value, isKfleet }: { readonly value: string; readonly
       value.startsWith('Yes —') ||
       value.startsWith('Strict read-only') ||
       value.startsWith('$0') ||
-      value.startsWith('14 MB')
+      value.startsWith('16 MB')
 
     if (isHighlight) {
       return (

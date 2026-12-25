@@ -243,6 +243,11 @@ func TestClusterSnapshotPersistsResourceEndpoints(t *testing.T) {
 	assertResourceList(t, server, "/api/v1/clusters/"+registration.ClusterID+"/deployments?namespace=apps", []types.Deployment{}, 1)
 	assertResourceList(t, server, "/api/v1/clusters/"+registration.ClusterID+"/events", []types.Event{}, 2)
 	assertResourceList(t, server, "/api/v1/clusters/"+registration.ClusterID+"/events?namespace=apps", []types.Event{}, 1)
+	var events []types.Event
+	decodeResponse(t, request(t, server, http.MethodGet, "/api/v1/clusters/"+registration.ClusterID+"/events?namespace=apps", ""), &events)
+	if events[0].InvolvedObject != "Pod/api" {
+		t.Errorf("event object = %q, want Pod/api", events[0].InvolvedObject)
+	}
 
 	namespacesResponse := request(t, server, http.MethodGet, "/api/v1/clusters/"+registration.ClusterID+"/namespaces", "")
 	var namespaces []string
@@ -408,5 +413,16 @@ func decodeResponse(t *testing.T, response *http.Response, target any) {
 	defer response.Body.Close()
 	if err := json.NewDecoder(response.Body).Decode(target); err != nil {
 		t.Fatalf("decode response error = %v", err)
+	}
+}
+
+func TestRegisteringANameTwiceReturnsConflict(t *testing.T) {
+	server := newTestHTTPServer(t)
+	for attempt, want := range []int{http.StatusCreated, http.StatusConflict} {
+		response := requestWithSession(t, server, http.MethodPost, "/api/v1/clusters/register", defaultSessionFor(server), `{"name":"prod"}`)
+		_ = response.Body.Close()
+		if response.StatusCode != want {
+			t.Errorf("registration %d status = %d, want %d", attempt+1, response.StatusCode, want)
+		}
 	}
 }

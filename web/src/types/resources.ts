@@ -16,6 +16,8 @@ export interface EventInfo {
   reason: string;
   message: string;
   type: string;
+  /** Kind and name, such as "Pod/api-1". Missing from hubs that did not keep it. */
+  involvedObject?: string;
   count: number;
   lastTimestamp: string;
 }

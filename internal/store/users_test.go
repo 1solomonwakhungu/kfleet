@@ -73,7 +73,7 @@ func TestSQLiteStoreUserLifecycle(t *testing.T) {
 		t.Fatalf("CreateUser() with duplicate username error = %v, want %v", err, ErrConflict)
 	}
 
-	if err := st.UpdateUser(ctx, user.ID, types.RoleAdmin, true); err != nil {
+	if err := st.UpdateUser(ctx, user.ID, types.RoleAdmin, new(true)); err != nil {
 		t.Fatalf("UpdateUser() error = %v", err)
 	}
 	updated, err := st.GetUserByID(ctx, user.ID)
@@ -84,7 +84,7 @@ func TestSQLiteStoreUserLifecycle(t *testing.T) {
 		t.Fatalf("updated user = %+v, want admin role and disabled", updated)
 	}
 
-	if err := st.UpdateUser(ctx, "missing", types.RoleAdmin, false); !errors.Is(err, ErrNotFound) {
+	if err := st.UpdateUser(ctx, "missing", types.RoleAdmin, new(false)); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("UpdateUser() for missing user error = %v, want %v", err, ErrNotFound)
 	}
 
@@ -138,10 +138,10 @@ func TestSQLiteStoreUpdateUserRejectsRemovingLastAdmin(t *testing.T) {
 		t.Fatalf("CreateUser() error = %v", err)
 	}
 
-	if err := st.UpdateUser(ctx, admin.ID, types.RoleOperator, false); !errors.Is(err, ErrLastAdmin) {
+	if err := st.UpdateUser(ctx, admin.ID, types.RoleOperator, new(false)); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("UpdateUser() demoting sole admin error = %v, want %v", err, ErrLastAdmin)
 	}
-	if err := st.UpdateUser(ctx, admin.ID, types.RoleAdmin, true); !errors.Is(err, ErrLastAdmin) {
+	if err := st.UpdateUser(ctx, admin.ID, types.RoleAdmin, new(true)); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("UpdateUser() disabling sole admin error = %v, want %v", err, ErrLastAdmin)
 	}
 	if err := st.DeleteUser(ctx, admin.ID); !errors.Is(err, ErrLastAdmin) {
@@ -153,7 +153,7 @@ func TestSQLiteStoreUpdateUserRejectsRemovingLastAdmin(t *testing.T) {
 		t.Fatalf("CreateUser(secondAdmin) error = %v", err)
 	}
 
-	if err := st.UpdateUser(ctx, admin.ID, types.RoleOperator, false); err != nil {
+	if err := st.UpdateUser(ctx, admin.ID, types.RoleOperator, new(false)); err != nil {
 		t.Fatalf("UpdateUser() demoting admin with a second admin present error = %v, want nil", err)
 	}
 }
@@ -182,7 +182,7 @@ func TestSQLiteStoreLastAdminGuardIsRaceSafe(t *testing.T) {
 		go func(id string, disable bool) {
 			defer wg.Done()
 			if disable {
-				_ = st.UpdateUser(ctx, id, types.RoleAdmin, true)
+				_ = st.UpdateUser(ctx, id, types.RoleAdmin, new(true))
 			} else {
 				_ = st.DeleteUser(ctx, id)
 			}

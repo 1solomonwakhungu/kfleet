@@ -22,6 +22,10 @@ import (
 
 const requestTimeout = 10 * time.Second
 
+// ErrTokenRejected means that the hub does not accept the agent token, for
+// example because the cluster was removed. The agent has to register again.
+var ErrTokenRejected = errors.New("hub rejected the agent token")
+
 // Registrar communicates with the hub's agent lifecycle API.
 type Registrar struct {
 	hubURL            string
@@ -161,6 +165,13 @@ func (r *Registrar) Token() string {
 	return r.token
 }
 
+// Approved reports whether the hub has approved the agent.
+func (r *Registrar) Approved() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.approved
+}
+
 func (r *Registrar) setApproved(approved bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -182,6 +193,9 @@ func (r *Registrar) postLifecycle(ctx context.Context, action string) (bool, err
 		return false, fmt.Errorf("send agent %s: %w", action, err)
 	}
 	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode == http.StatusUnauthorized {
+		return false, fmt.Errorf("%w: %s", ErrTokenRejected, huberrors.WithDetail(fmt.Sprintf("%s status %s", action, response.Status), response))
+	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		return false, errors.New(huberrors.WithDetail(fmt.Sprintf("hub returned %s status %s", action, response.Status), response))
 	}

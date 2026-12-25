@@ -1,0 +1,18 @@
+.container {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-8, 8px);
+  align-items: center;
+}
+
+.feedback {
+  display: inline-flex;
+  gap: var(--base-size-4, 4px);
+  align-items: center;
+  font-size: var(--text-body-size-small, 12px);
+  color: var(--fgColor-success);
+}
+
+.failed {
+  color: var(--fgColor-danger);
+}

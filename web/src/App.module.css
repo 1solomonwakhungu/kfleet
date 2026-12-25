@@ -1,0 +1,14 @@
+.sessionLoading {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  background-color: var(--bgColor-inset);
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-medium, 14px);
+}
+
+.sessionLoadingInner {
+  display: inline-flex;
+  gap: var(--base-size-8, 8px);
+  align-items: center;
+}

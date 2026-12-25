@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -55,7 +56,7 @@ func main() {
 	agentDone := make(chan struct{})
 	go func() {
 		defer close(agentDone)
-		run(ctx, cfg, clusterCollector, agentRegistrar, hubContact, logger)
+		run(ctx, cfg, heartbeatInterval, clusterCollector, agentRegistrar, hubContact, logger)
 	}()
 
 	select {
@@ -75,6 +76,7 @@ func main() {
 func run(
 	ctx context.Context,
 	cfg *config.Config,
+	heartbeatInterval time.Duration,
 	clusterCollector *collector.Collector,
 	agentRegistrar *registrar.Registrar,
 	hubContact *hubcontact.Tracker,
@@ -109,7 +111,7 @@ func run(
 		if registration.Approved {
 			logger.Info("agent registered", "cluster_id", registration.ClusterID)
 		} else {
-			logger.Info("pending approval", "cluster_id", registration.ClusterID)
+			logger.Info("pending approval", "cluster_id", registration.ClusterID, "tenant_id", cfg.TenantID)
 		}
 
 		reportCfg := *cfg
@@ -134,8 +136,7 @@ func run(
 			).Run(logCtx)
 		}()
 
-		reportState(ctx, clusterCollector, clusterReporter, logger)
-		stopped := runAgentLoop(ctx, cfg.ReportInterval, clusterCollector, clusterReporter, agentRegistrar, logger)
+		stopped := runAgentLoop(ctx, heartbeatInterval, cfg.ReportInterval, clusterCollector, clusterReporter, agentRegistrar, logger)
 		stopLogs()
 		<-logsDone
 		if stopped {
@@ -152,10 +153,19 @@ func run(
 }
 
 // runAgentLoop returns true when the root context is cancelled and false when
-// registration should be retried after a heartbeat failure or once the hub
-// reports a pending agent approved.
+// registration should be repeated because the hub rejected the agent's token or
+// approved a pending agent.
+//
+// After any other failed heartbeat the agent keeps its token and tries again. A
+// new registration would need the registration token, which may have changed
+// since.
+//
+// While the agent cannot read its cluster it sends no heartbeats, so the hub
+// marks the cluster unreachable instead of showing the last snapshot as
+// current. It retries at every heartbeat until the cluster is readable again.
 func runAgentLoop(
 	ctx context.Context,
+	heartbeatInterval time.Duration,
 	reportInterval time.Duration,
 	clusterCollector *collector.Collector,
 	clusterReporter *reporter.Reporter,
@@ -166,45 +176,65 @@ func runAgentLoop(
 	reports := time.NewTicker(reportInterval)
 	defer heartbeats.Stop()
 	defer reports.Stop()
+	readable := reportState(ctx, clusterCollector, clusterReporter, logger)
+	hubAway := false
 	for {
 		select {
 		case <-ctx.Done():
 			return true
 		case <-heartbeats.C:
+			// A pending agent keeps asking, or it would miss its approval.
+			if !readable && agentRegistrar.Approved() {
+				readable = reportState(ctx, clusterCollector, clusterReporter, logger)
+				continue
+			}
 			reregister, err := agentRegistrar.Heartbeat(ctx)
 			if err != nil {
 				if ctx.Err() != nil {
 					return true
 				}
-				logger.Error("agent heartbeat failed; re-registering", "error", err)
-				return false
+				if errors.Is(err, registrar.ErrTokenRejected) {
+					logger.Error("agent heartbeat failed; re-registering", "error", err)
+					return false
+				}
+				logger.Error("agent heartbeat failed", "error", err)
+				hubAway = true
+				continue
 			}
 			if reregister {
 				logger.Info("agent approved by hub; re-registering")
 				return false
 			}
+			if hubAway {
+				// The hub may show the cluster as unreachable until it reports.
+				hubAway = false
+				readable = reportState(ctx, clusterCollector, clusterReporter, logger)
+			}
 		case <-reports.C:
-			reportState(ctx, clusterCollector, clusterReporter, logger)
+			readable = reportState(ctx, clusterCollector, clusterReporter, logger)
 		}
 	}
 }
 
+// reportState sends a snapshot to the hub. It returns false when the agent
+// could not read the cluster.
 func reportState(
 	ctx context.Context,
 	clusterCollector *collector.Collector,
 	clusterReporter *reporter.Reporter,
 	logger *slog.Logger,
-) {
+) bool {
 	state, err := clusterCollector.Collect(ctx)
 	if err != nil {
 		logger.Error("failed to collect cluster state", "error", err)
-		return
+		return false
 	}
 	if err := clusterReporter.Report(ctx, state); err != nil {
 		logger.Error("failed to report cluster state", "error", err)
-		return
+		return true
 	}
 	logger.Debug("cluster state reported")
+	return true
 }
 
 func waitForRetry(ctx context.Context, delay time.Duration) bool {

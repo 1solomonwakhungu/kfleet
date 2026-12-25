@@ -54,6 +54,7 @@ func newTestApp(t *testing.T, runner commandRunner) (app, *bytes.Buffer, *bytes.
 		http:      http.DefaultClient,
 		open:      func(string) error { return nil },
 		runMCP:    func() error { return nil },
+		portInUse: func(int) bool { return false },
 	}, stdout, stderr
 }
 
@@ -67,6 +68,9 @@ func TestRunHelpAndVersion(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "kfleet mcp") {
 		t.Fatalf("help output missing kfleet mcp = %q", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "kfleet mcp-config") {
+		t.Fatalf("help output missing kfleet mcp-config = %q", stdout.String())
 	}
 	stdout.Reset()
 	if err := a.run(context.Background(), []string{"version"}); err != nil {
@@ -142,7 +146,7 @@ func TestMCPHelp(t *testing.T) {
 			t.Fatalf("flag %s: runMCP should not be called", flagArg)
 		}
 		out := stdout.String()
-		for _, want := range []string{"kfleet mcp", "KFLEET_HUB_URL", "KFLEET_HUB_USERNAME", "KFLEET_HUB_PASSWORD", "demo-mode"} {
+		for _, want := range []string{"kfleet mcp", "KFLEET_HUB_URL", "KFLEET_HUB_USERNAME", "KFLEET_HUB_PASSWORD", "KFLEET_TENANT_ID", "demo-mode"} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("flag %s: usage %q missing %q", flagArg, out, want)
 			}
@@ -168,7 +172,7 @@ func TestQuickstartChecksDependencies(t *testing.T) {
 }
 
 func TestCleanupUsesRecordedClusterCount(t *testing.T) {
-	runner := &fakeRunner{}
+	runner := &installedRunner{}
 	a, stdout, _ := newTestApp(t, runner)
 	if err := a.writeState(state{Clusters: 2, Port: 8080}); err != nil {
 		t.Fatal(err)
@@ -190,7 +194,7 @@ func TestCleanupUsesRecordedClusterCount(t *testing.T) {
 
 func TestStatusReportsReadyHub(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ready"))
 	}))
 	defer server.Close()
 
@@ -209,6 +213,22 @@ func TestStatusReportsReadyHub(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "with 3 clusters") {
 		t.Fatalf("output = %q", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), trustNextStepHint) {
+		t.Fatalf("output missing trust hint = %q", stdout.String())
+	}
+}
+
+func TestStatusWithoutQuickstartPrintsDemoTrustHint(t *testing.T) {
+	a, stdout, _ := newTestApp(t, &fakeRunner{})
+	if err := a.run(context.Background(), []string{"status"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout.String(), "No kfleet quickstart is recorded") {
+		t.Fatalf("output = %q", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), demoTrustNextStepHint) {
+		t.Fatalf("output missing demo trust hint = %q", stdout.String())
 	}
 }
 

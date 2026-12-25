@@ -12,11 +12,6 @@ if [ -f "$PF_PID_FILE" ]; then
 fi
 rm -f "$COOKIE_FILE"
 for i in $(seq 1 "$CLUSTERS"); do
-    kubectl config use-context "kind-kfleet-$i" 2>/dev/null || true
-    helm uninstall kfleet-agent 2>/dev/null || true
-    helm uninstall kfleet-hub 2>/dev/null || true
-done
-for i in $(seq 1 "$CLUSTERS"); do
-    kind delete cluster --name "kfleet-$i" 2>/dev/null || true
+    kind delete cluster --name "kfleet-$i"
 done
 echo "Cleanup complete."

@@ -37,7 +37,7 @@ func (s *Server) registerClusterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/clusters/{id}/deployments", s.requireAuth(s.handleClusterDeployments))
 	mux.HandleFunc("GET /api/v1/clusters/{id}/namespaces", s.requireAuth(s.handleClusterNamespaces))
 	mux.HandleFunc("GET /api/v1/clusters/{id}/events", s.requireAuth(s.handleClusterEvents))
-	mux.HandleFunc("GET /api/v1/clusters/{id}/pods/{namespace}/{pod}/logs", s.requireAuth(s.handleClusterPodLogs))
+	mux.HandleFunc("GET /api/v1/clusters/{id}/pods/{namespace}/{pod}/logs", s.requireAuthStream(s.handleClusterPodLogs))
 }
 
 func (s *Server) handleListClusters(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +97,10 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 		Labels:       request.Labels,
 	}
 	if err := s.store.CreateCluster(r.Context(), cluster); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			api.WriteError(w, http.StatusConflict, "a cluster with this name is already registered")
+			return
+		}
 		s.logger.Error("failed to register cluster", "error", err)
 		api.WriteError(w, http.StatusInternalServerError, "failed to register cluster")
 		return
@@ -409,13 +413,14 @@ func normalizeSnapshot(clusterID string, request api.ClusterSnapshotRequest) typ
 	}
 	for _, event := range request.Events {
 		snapshot.Events = append(snapshot.Events, types.Event{
-			ClusterID:     clusterID,
-			Namespace:     event.Namespace,
-			Reason:        event.Reason,
-			Message:       event.Message,
-			Type:          event.Type,
-			Count:         event.Count,
-			LastTimestamp: event.LastTimestamp,
+			ClusterID:      clusterID,
+			Namespace:      event.Namespace,
+			Reason:         event.Reason,
+			Message:        event.Message,
+			Type:           event.Type,
+			InvolvedObject: event.InvolvedObject,
+			Count:          event.Count,
+			LastTimestamp:  event.LastTimestamp,
 		})
 	}
 	return snapshot

@@ -9,11 +9,13 @@ kfleet evaluates persisted fleet health rules whenever the hub observes a cluste
 
 Rules are persisted in SQLite. They can be listed with `GET /api/v1/alert-rules` and replaced by ID with `PUT /api/v1/alert-rules/{id}`. Rule updates accept `name`, `health`, `severity`, `cooldownSeconds`, and `enabled`. Health must be `degraded` or `unreachable`.
 
+Cluster health comes from heartbeats and node readiness: `degraded` means a node is not ready or no nodes were reported. A crash-looping pod or an unavailable deployment does not change it. The `workload-availability` policy covers deployments.
+
 ## Lifecycle and deduplication
 
-An enabled matching rule creates one durable alert with a dedupe key composed from the rule, cluster, and health state. Another observation with the same key inside the rule cooldown does not create a duplicate. The cooldown check and insert run in one SQLite transaction.
+An enabled matching rule creates one durable alert with a dedupe key composed from the rule, cluster, and health state. Another observation with the same key inside the rule cooldown does not create a duplicate. If the cluster recovered and broke again inside the cooldown, the resolved alert goes back to `firing` without a second webhook. If a cluster stays `degraded` longer than the cooldown, a new alert is created and delivered as a reminder. An `unreachable` cluster gets one alert per outage and no reminder; if the outage began inside the cooldown, that alert follows when the cooldown ends. The cooldown check and insert run in one SQLite transaction.
 
-When the cluster moves to a different health state, previously firing or acknowledged alerts for that cluster are marked resolved. Acknowledgement does not stop webhook delivery. Operator state and delivery state are independent so the history shows both what operators did and what the notification transport did.
+When the cluster moves to a different health state, previously firing or acknowledged alerts for that cluster are marked resolved. Deleting a cluster resolves its alerts too. Acknowledgement does not stop webhook delivery. Operator state and delivery state are independent so the history shows both what operators did and what the notification transport did.
 
 Alert operator states:
 
@@ -28,6 +30,8 @@ Webhook delivery states:
 - `delivered`
 - `dead_letter`
 - `disabled`
+
+No webhook is sent when an alert resolves. A delivery that is still being retried goes out even if the alert has resolved by then.
 
 Delivery is `disabled` when no webhook URL is configured. Alert creation, history, resolution, and acknowledgement continue to work in this mode.
 
@@ -140,10 +144,35 @@ KFLEET_DB_PATH="$alert_db" \
 KFLEET_ALERT_WEBHOOK_URL="http://127.0.0.1:9099/webhook" \
 KFLEET_ALERT_WEBHOOK_SECRET="local-test-secret" \
 KFLEET_ALERT_RETRY_BASE=500ms \
+KFLEET_SESSION_COOKIE_INSECURE=true \
+KFLEET_BOOTSTRAP_ADMIN_USERNAME=admin \
+KFLEET_BOOTSTRAP_ADMIN_EMAIL=admin@localhost \
+KFLEET_BOOTSTRAP_ADMIN_PASSWORD='local-development-password' \
+KFLEET_REGISTRATION_TOKEN=local-dev-registration-token \
 go run ./cmd/hub
 ```
 
-Inspect accepted attempts:
+Terminal 3 plays the agent of a cluster with one of three nodes down, which fires the `fleet-health-degraded` rule:
+
+```bash
+hub=http://localhost:8080
+jar="$(mktemp)"
+registration="$(curl --fail -sS "$hub/api/v1/agents/register" \
+  -H 'Authorization: Bearer local-dev-registration-token' \
+  -d '{"name":"alert-test"}')"
+cluster="$(echo "$registration" | sed 's/.*"clusterId":"\([^"]*\)".*/\1/')"
+token="$(echo "$registration" | sed 's/.*"token":"\([^"]*\)".*/\1/')"
+
+curl --fail -sS -o /dev/null -c "$jar" "$hub/api/v1/auth/login" \
+  -d '{"username":"admin","password":"local-development-password"}'
+curl --fail -sS -o /dev/null -b "$jar" -H 'X-Kfleet-CSRF: 1' \
+  -X POST "$hub/api/v1/agents/$cluster/approve"
+curl --fail -sS -o /dev/null "$hub/api/v1/agents/heartbeat" \
+  -H "Authorization: Bearer $token" \
+  -d "{\"clusterId\":\"$cluster\",\"nodeCount\":3,\"healthyNodes\":2}"
+```
+
+The receiver rejects the first two attempts and accepts the third about four seconds after the alert. Inspect all attempts, including the rejected ones:
 
 ```bash
 curl --fail http://127.0.0.1:9099/received

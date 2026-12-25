@@ -69,7 +69,7 @@ describe('RemoveClusterCard', () => {
 
     const dialog = await screen.findByRole('dialog')
     expect(dialog.textContent).toContain('Remove production?')
-    expect(dialog.textContent).toContain('alert history')
+    expect(dialog.textContent).toContain('Its alerts and timeline stay in the history.')
     expect(dialog.textContent).toContain('This cannot be undone.')
     expect(api.deleteCluster).not.toHaveBeenCalled()
 

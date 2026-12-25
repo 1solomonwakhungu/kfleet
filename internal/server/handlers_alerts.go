@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -72,7 +73,7 @@ func (s *Server) handleAcknowledgeAlert(w http.ResponseWriter, r *http.Request) 
 	r.Body = http.MaxBytesReader(w, r.Body, maxAlertRequestBodyBytes)
 	request := acknowledgeAlertRequest{AcknowledgedBy: "operator"}
 	decoder := json.NewDecoder(r.Body)
-	if err := decoder.Decode(&request); err != nil {
+	if err := decoder.Decode(&request); err != nil && !errors.Is(err, io.EOF) {
 		api.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -126,13 +127,24 @@ func (s *Server) handleListAlertRules(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePutAlertRule(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxAlertRequestBodyBytes)
-	var rule types.AlertRule
+	var request struct {
+		types.AlertRule
+		CooldownSeconds *int64 `json:"cooldownSeconds"`
+		Enabled         *bool  `json:"enabled"`
+	}
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&rule); err != nil {
+	if err := decoder.Decode(&request); err != nil {
 		api.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	if request.CooldownSeconds == nil || request.Enabled == nil {
+		api.WriteError(w, http.StatusBadRequest, "cooldownSeconds and enabled are required")
+		return
+	}
+	rule := request.AlertRule
+	rule.CooldownSeconds = *request.CooldownSeconds
+	rule.Enabled = *request.Enabled
 	rule.ID = strings.TrimSpace(r.PathValue("id"))
 	rule.Name = strings.TrimSpace(rule.Name)
 	if rule.ID == "" || len(rule.ID) > 128 || rule.Name == "" || len(rule.Name) > 200 {

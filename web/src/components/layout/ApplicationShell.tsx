@@ -178,14 +178,33 @@ function BrandLink() {
 }
 
 function EnvironmentStatus({ runtime }: { runtime: RuntimeInfo | null }) {
+  const versionLabel = runtime?.version
+    ? /^\d/.test(runtime.version)
+      ? `v${runtime.version}`
+      : runtime.version
+    : null
+  const statusLabel = runtime?.demoMode
+    ? ' Read-Only Demo'
+    : runtime?.readOnly
+      ? ' Read-Only'
+      : ' Read-Only Agents'
+  const statusTitle = runtime?.readOnly
+    ? 'Hub API is in read-only mode; mutating requests are disabled'
+    : 'kfleet agents inspect Kubernetes clusters read-only and never mutate workloads'
+
   return (
     <section className={styles.footerCard} aria-label="Environment and control plane status">
       <div className={styles.identity}>
-        <span className={styles.footerLabel}>{runtime?.demoMode ? 'Public demo' : 'Fleet'}</span>
+        <span className={styles.footerLabel}>{runtime?.demoMode ? 'Public demo' : 'Fleet hub'}</span>
+        {versionLabel && (
+          <span className={styles.footerVersion} title={`kfleet hub ${versionLabel}`}>
+            {versionLabel}
+          </span>
+        )}
       </div>
-      <Label variant={runtime?.readOnly ? 'success' : 'secondary'}>
+      <Label variant={runtime?.readOnly ? 'success' : 'secondary'} title={statusTitle}>
         {runtime?.readOnly ? <ShieldCheckIcon size={12} /> : <PulseIcon size={12} />}
-        {runtime?.readOnly ? ' Read-only' : ' Hub'}
+        {statusLabel}
       </Label>
     </section>
   )

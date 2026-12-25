@@ -10,7 +10,7 @@
     <!-- x-release-please-start-version -->
     <meta
       name="description"
-      content="Read-only multi-cluster Kubernetes visibility and 9-tool MCP server in a single 14 MB Go + SQLite binary — zero kubeconfigs on the hub, 3-rule read-only outbound agents, live pod logs, and 7 drift checks (v0.5.0, Apache 2.0)."
+      content="Read-only multi-cluster Kubernetes visibility and 13-tool MCP server in a single 16 MB Go + SQLite binary — zero kubeconfigs on the hub, 3-rule read-only outbound agents, live pod logs, and 7 drift checks (v0.6.0, Apache 2.0)."
     />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#131314" media="(prefers-color-scheme: dark)" />
@@ -21,7 +21,7 @@
     />
     <meta
       property="og:description"
-      content="Single 14 MB Go + SQLite multi-cluster Kubernetes control plane with zero kubeconfigs, outbound 3-rule read-only agents, live pod logs, 7 drift checks, and a built-in 9-tool read-only MCP server."
+      content="Single 16 MB Go + SQLite multi-cluster Kubernetes control plane with zero kubeconfigs, outbound 3-rule read-only agents, live pod logs, 7 drift checks, and a built-in 13-tool read-only MCP server."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://kfleet.harlo.dev/" />
@@ -30,7 +30,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="kfleet — Multi-cluster Kubernetes visibility. Zero kubeconfigs. 14 MB Go + SQLite, 3-rule read-only agents, 9-tool MCP server, Apache 2.0"
+      content="kfleet — Multi-cluster Kubernetes visibility. Zero kubeconfigs. 16 MB Go + SQLite, 3-rule read-only agents, 13-tool MCP server, Apache 2.0"
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta
@@ -39,7 +39,7 @@
     />
     <meta
       name="twitter:description"
-      content="Single 14 MB Go + SQLite multi-cluster Kubernetes control plane with zero kubeconfigs, 3-rule read-only agents, live pod logs, 7 drift checks, and a built-in 9-tool MCP server (v0.5.0)."
+      content="Single 16 MB Go + SQLite multi-cluster Kubernetes control plane with zero kubeconfigs, 3-rule read-only agents, live pod logs, 7 drift checks, and a built-in 13-tool MCP server (v0.6.0)."
     />
     <meta name="twitter:image" content="https://kfleet.harlo.dev/social-card.png" />
     <title>kfleet · Multi-cluster Kubernetes Dashboard &amp; MCP Server. Zero Kubeconfigs.</title>
@@ -58,11 +58,11 @@
             "applicationCategory": "DeveloperApplication",
             "applicationSubCategory": "Kubernetes Management and Observability",
             "operatingSystem": "Linux, macOS, Kubernetes, Docker",
-            "softwareVersion": "0.5.0",
+            "softwareVersion": "0.6.0",
             "license": "https://github.com/1solomonwakhungu/kfleet/blob/main/LICENSE",
             "isAccessibleForFree": true,
-            "dateModified": "2026-12-12",
-            "description": "Free, open-source (Apache 2.0) 14 MB Go + SQLite single binary Kubernetes control plane, multi-cluster Kubernetes dashboard, and read-only Kubernetes MCP server — a lightweight Rancher alternative with zero kubeconfig storage, zero inbound firewall ports, 3-rule read-only outbound agents, live reverse-WebSocket pod logs, 7 drift checks, and 9 read-only MCP tools for Claude, Cursor, and Codex.",
+            "dateModified": "2026-12-25",
+            "description": "Free, open-source (Apache 2.0) 16 MB Go + SQLite single binary Kubernetes control plane, multi-cluster Kubernetes dashboard, and read-only Kubernetes MCP server — a lightweight Rancher alternative with zero kubeconfig storage, zero inbound firewall ports, 3-rule read-only outbound agents, live reverse-WebSocket pod logs, 7 drift checks, and 13 read-only MCP tools for Claude, Cursor, and Codex.",
             "offers": {
               "@type": "Offer",
               "price": "0",
@@ -70,11 +70,11 @@
               "availability": "https://schema.org/InStock"
             },
             "featureList": [
-              "14 MB single static Go binary (CGO_ENABLED=0) with embedded React UI and SQLite WAL (~20 MB idle RAM)",
+              "16 MB single static Go binary (CGO_ENABLED=0) with embedded React UI and SQLite WAL (under 20 MB idle RAM)",
               "Zero kubeconfigs stored on the hub or laptops",
               "Zero inbound firewall ports on managed clusters via outbound HTTPS and reverse WebSocket agents",
               "3-rule read-only agent ClusterRole with zero Secrets, ConfigMaps, or write permissions",
-              "Built-in 9-tool read-only Kubernetes MCP server (kfleet mcp / hub mcp) for Claude, Cursor, and Codex",
+              "Built-in 13-tool read-only Kubernetes MCP server (kfleet mcp / hub mcp) for Claude, Cursor, and Codex",
               "Live and previous-container pod log streaming over reverse WebSocket and SSE",
               "7 built-in read-only cross-cluster policy and drift checks",
               "90-day append-only SQLite operational timeline that survives cluster outages",
@@ -113,7 +113,7 @@
                 "name": "Can kfleet or an AI client modify my clusters or read Secrets?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. The agent ClusterRole grants exactly 3 read-only RBAC rules: list on pods, services, nodes, events, namespaces, and deployments, plus get on pods/log. It cannot read Secrets or ConfigMaps and has no write verbs. MCP clients only talk to the hub through 9 read-only tools as a read_only user (or anonymously against demo mode)."
+                  "text": "No. The agent ClusterRole grants exactly 3 read-only RBAC rules: list on pods, services, nodes, events, namespaces, and deployments, plus get on pods/log. It cannot read Secrets or ConfigMaps and has no write verbs. MCP clients only talk to the hub through 13 read-only tools as a read_only user (or anonymously against demo mode)."
                 }
               },
               {
@@ -121,7 +121,7 @@
                 "name": "How does kfleet compare to Rancher, Lens, k9s, Argo CD, and Headlamp?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "kfleet is a 14 MB single binary Kubernetes control plane built strictly for read-only multi-cluster visibility and MCP diagnostics with zero stored kubeconfigs. Choose Rancher when you need full cluster lifecycle provisioning and day-2 mutations, Argo CD when you need GitOps deployment reconciliation, and k9s, Lens / OpenLens, or Headlamp when you need interactive exec, port-forwarding, or live YAML edits."
+                  "text": "kfleet is a 16 MB single binary Kubernetes control plane built strictly for read-only multi-cluster visibility and MCP diagnostics with zero stored kubeconfigs. Choose Rancher when you need full cluster lifecycle provisioning and day-2 mutations, Argo CD when you need GitOps deployment reconciliation, and k9s, Lens / Freelens, or Headlamp when you need interactive exec, port-forwarding, or live YAML edits."
                 }
               },
               {
@@ -129,7 +129,7 @@
                 "name": "Can I use kfleet as a read-only Kubernetes MCP server with Claude, Cursor, and Codex?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Both the kfleet CLI (kfleet mcp via Homebrew) and the hub binary (hub mcp from GitHub Releases or Docker) include a built-in stdio MCP server exposing 9 read-only tools (list_clusters, get_cluster_status, list_namespaces, get_pods, get_events, get_recent_events, find_crashloop_pods, get_pod_logs, and diagnose_cluster). AI clients authenticate to the hub as a read_only user — never with a kubeconfig."
+                  "text": "Yes. Both the kfleet CLI (kfleet mcp via Homebrew) and the hub binary (hub mcp from GitHub Releases or Docker) include a built-in stdio MCP server exposing 13 read-only tools, including list_clusters, get_pods, get_deployments, get_pod_logs, get_policy_results, get_alerts, and diagnose_cluster, plus 3 guided prompts and 2 resources. AI clients authenticate to the hub as a read_only user — never with a kubeconfig."
                 }
               },
               {
@@ -137,7 +137,7 @@
                 "name": "Why SQLite instead of Postgres or a management cluster?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Shipping a single static Go binary (CGO_ENABLED=0) with SQLite in WAL mode eliminates management clusters, CRDs, operators, and external database maintenance while idling around ~20 MB of memory. One file stores latest snapshots, a 90-day append-only operational timeline, policy findings, alert state, and the audit log."
+                  "text": "Shipping a single static Go binary (CGO_ENABLED=0) with SQLite in WAL mode eliminates management clusters, CRDs, operators, and external database maintenance while idling under 20 MB of memory. One file stores latest snapshots, a 90-day append-only operational timeline, alert state, and the audit log."
                 }
               },
               {
@@ -150,10 +150,10 @@
               },
               {
                 "@type": "Question",
-                "name": "How do I test kfleet and its MCP server in under 60 seconds?",
+                "name": "How do I test kfleet and its MCP server?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Open the hosted read-only demo at https://kfleet.sullylab.de or connect MCP with zero credentials using KFLEET_HUB_URL=https://kfleet.sullylab.de kfleet mcp. Locally, run the 10-second Docker demo (docker run --rm -p 8080:8080 -e KFLEET_DEMO_MODE=true ghcr.io/1solomonwakhungu/kfleet/hub:v0.5.0) or spin up three real local kind clusters in 60 seconds with brew install --cask 1solomonwakhungu/tap/kfleet && kfleet quickstart."
+                  "text": "Open the hosted read-only demo at https://kfleet.sullylab.de or connect MCP with zero credentials using KFLEET_HUB_URL=https://kfleet.sullylab.de kfleet mcp. Locally, run the 10-second Docker demo (docker run --rm -p 8080:8080 -e KFLEET_DEMO_MODE=true ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.0) or create three real local kind clusters with brew install --cask 1solomonwakhungu/tap/kfleet && kfleet quickstart."
                 }
               },
               {

@@ -1,3 +1,9 @@
+{{- $switches := dict "rbac.create" .Values.rbac.create "serviceAccount.create" .Values.serviceAccount.create -}}
+{{- range $name, $value := $switches -}}
+{{- if and (kindIs "string" $value) (not (has $value (list "" "true"))) -}}
+{{- fail (printf "kfleet-agent: %s must be true or false without quotes; the text %q would switch it on." $name $value) -}}
+{{- end -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -66,6 +72,11 @@ spec:
             {{- end }}
             - name: KFLEET_TENANT_ID
               value: {{ .Values.tenant.id | quote }}
+            {{- range $name, $value := .Values.cluster.labels }}
+            {{- if not (kindIs "string" $value) }}
+            {{- fail (printf "kfleet-agent: cluster.labels.%s must be a string. Quote it in a values file, or use --set-string on the command line." $name) }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.cluster.labels }}
             - name: KFLEET_CLUSTER_LABELS
               value: {{ .Values.cluster.labels | toJson | quote }}

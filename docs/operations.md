@@ -14,7 +14,7 @@ probes, upgrades, and troubleshooting. API details live in
 | `KFLEET_LISTEN_ADDR` | `:8080` | HTTP listen address. |
 | `KFLEET_DB_PATH` | `./kfleet.db` | SQLite database path. Ignored in demo mode, which uses an in-memory database. |
 | `KFLEET_LOG_LEVEL` | `info` | Hub log level: `debug`, `info`, `warn`, or `error`. |
-| `KFLEET_HEARTBEAT_INTERVAL` | `30s` | Expected agent heartbeat cadence. Three missed intervals mark a cluster stale. Also paces the staleness monitor. |
+| `KFLEET_HEARTBEAT_INTERVAL` | `30s` | Expected agent heartbeat cadence. Three missed intervals mark a cluster unreachable. The hub checks once per interval, so with the default this shows 90 to 120 seconds after the last heartbeat. After a hub start the first check is three intervals later, because agents could not reach a stopped hub. |
 | `KFLEET_REGISTRATION_TOKEN` | empty | Static agent registration token. When unset and no token has ever been rotated, agent registration fails closed with `403`. |
 | `KFLEET_DEMO_MODE` | `false` | Read-only synthetic demo: in-memory fixture database, mutations rejected with `405`, background workers disabled. See [public-demo.md](public-demo.md). |
 | `KFLEET_METRICS_ENABLED` | `true` | Set to `false` to disable the unauthenticated `/metrics` endpoint (it then answers `404`). Must be a boolean. The Helm chart exposes this as `metrics.enabled`. |
@@ -38,7 +38,7 @@ registration forever.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `KFLEET_HUB_URL` | required | Absolute http(s) URL of the hub. |
+| `KFLEET_HUB_URL` | required | Absolute http(s) URL of the hub. The agent does not follow a redirect to another host or port, because it would hand over its token. A redirect from `http://` to `https://` on the default ports works if the proxy answers `307` or `308`. |
 | `KFLEET_HUB_TOKEN` | required | Registration token used at `/api/v1/agents/register`. After registration the agent keeps its per-agent token in memory for the process lifetime. |
 | `KFLEET_CLUSTER_NAME` | required | Cluster name registered with the hub. |
 | `KFLEET_REPORT_INTERVAL` | `30s` | How often a full snapshot is reported. Liveness heartbeats are fixed at 15s. |
@@ -49,13 +49,37 @@ registration forever.
 | `KFLEET_HUB_CA` | unset | PEM-encoded CA bundle (one or more certificates) used to verify the hub's TLS certificate. Unset means system roots, which is correct for publicly trusted certificates. Must contain at least one valid PEM certificate. |
 | `KUBECONFIG` | inherited | Kubernetes credentials for the in-cluster or kubeconfig-based collector. |
 
+#### Agents behind a proxy
+
+The agent honors `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY`, also for the log
+WebSocket. The chart has no value for them, so set them on the Deployment after
+the first install:
+
+```bash
+kubectl -n kfleet-system set env deploy/kfleet-agent \
+  HTTP_PROXY=http://proxy.example.com:3128 \
+  HTTPS_PROXY=http://proxy.example.com:3128 \
+  'NO_PROXY=$(KUBERNETES_SERVICE_HOST)'
+```
+
+`$(KUBERNETES_SERVICE_HOST)` is the address of the cluster's own API server.
+Without it, the agent reads its cluster through the proxy too. Add the hub's host
+name when the agent should reach the hub directly, for example
+`,kfleet-hub.kfleet-system.svc` for a hub in the same cluster. `helm upgrade`
+keeps the variables.
+
+This restarts the pod, and the hub refuses a restarted agent whose cluster it
+already knows. If the agent has reached the hub before, first stop it
+(`kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=0`) and remove its
+cluster in the hub. Then set the variables, scale back to 1, and approve it again.
+
 ### MCP server (`cmd/mcp`, or `cmd/hub mcp`)
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `KFLEET_HUB_URL` | required | Hub base URL the MCP server calls. |
-| `KFLEET_HUB_USERNAME` | required | Hub user for the MCP server. Use a dedicated `read_only` account. |
-| `KFLEET_HUB_PASSWORD` | required | Password for that user. |
+| `KFLEET_HUB_URL` | required | Hub base URL the MCP server calls. With credentials, redirects follow the same rule as for the agent. |
+| `KFLEET_HUB_USERNAME` | required | Hub user for the MCP server. Use a dedicated `read_only` account. Not needed for a demo-mode hub. |
+| `KFLEET_HUB_PASSWORD` | required | Password for that user. Not needed for a demo-mode hub. |
 
 ### `kfleet` CLI (`cmd/kfleet`)
 
@@ -65,7 +89,7 @@ registration forever.
 | `KFLEET_HUB_PORT` | `8080` | Local hub port for `kfleet quickstart`. |
 | `KFLEET_ADMIN_USERNAME` | `admin` | Admin username used by `kfleet quickstart`. |
 | `KFLEET_ADMIN_PASSWORD` | generated | Admin password used by `kfleet quickstart`; a random one is generated and saved to local state when unset. |
-| `KFLEET_VERSION` | detected | Overrides the release version used by `kfleet version` and quickstart installs. |
+| `KFLEET_VERSION` | detected | Overrides the release version that `kfleet quickstart` installs. `kfleet version` always prints the version of the binary. |
 
 ### Webhook receiver (`cmd/webhook-receiver`)
 
@@ -83,8 +107,9 @@ The Helm charts set most of these through values (`registration.token`,
 `timeline.retention`, `tenant.id`); see each chart's `values.yaml`. Secrets
 can come from your own Kubernetes Secrets instead of chart-managed ones:
 the hub chart supports `registration.existingSecret` (key
-`registration-token`) and `auth.existingSecret` for bootstrap credentials,
-and the agent chart supports `hub.existingSecret` with `hub.existingSecretKey`
+`registration-token`) and `auth.bootstrapAdmin.existingSecret` for bootstrap
+credentials (keys `bootstrap-admin-username`, `bootstrap-admin-email`, and
+`bootstrap-admin-password`), and the agent chart supports `hub.existingSecret` with `hub.existingSecretKey`
 (default `hub-token`). For a hub behind a private CA, set the agent chart's
 `hub.caBundle` to the PEM bundle, which becomes the agent's `KFLEET_HUB_CA`.
 
@@ -110,7 +135,9 @@ Alert on:
 - `healthz` failing (process down — the rollout should restart it)
 - `kfleet_alerts_dead_letter` above zero on `/metrics` (webhook receiver failing)
 - cluster `unreachable` alerts, which the hub raises after three missed
-  heartbeat intervals, via the [alerts](alerts.md) webhook
+  heartbeat intervals, via the [alerts](alerts.md) webhook. An agent that
+  cannot read its cluster's API server stops sending heartbeats, so the alert
+  covers a lost API server as well as a lost agent
 - repeated `401`s from agents in hub logs (rotated or wrong tokens)
 
 ### Agent
@@ -132,9 +159,9 @@ This makes agent `/readyz` a usable fleet-connectivity signal: an agent cut
 off from the hub goes unready within 45 seconds instead of reporting healthy
 while it retries. Transient unready during registration backoff is expected;
 persistent unready means the hub is unreachable, the token is wrong, or the
-agent cannot reach the API server for its first collection. Watch agent logs
-for `agent registration failed` or `agent heartbeat failed; re-registering`
-to distinguish them.
+agent cannot read its cluster's API server. Watch agent logs for
+`agent registration failed`, `agent heartbeat failed`, or
+`failed to collect cluster state` to distinguish them.
 
 ## Upgrades
 
@@ -153,12 +180,51 @@ to distinguish them.
   tenant/security-context columns — and seeds the two default alert rules.
   Existing cluster and agent records stay in place. There is no separate
   migration step to run; upgrade is a normal `helm upgrade` (or binary
-  replacement) followed by a hub restart. Roll back by restoring the backup
-  taken before the upgrade, because authentication data lives in the same
-  database.
+  replacement) followed by a hub restart. After skipping versions, use
+  `--reset-then-reuse-values` instead of `--reuse-values`, which leaves out
+  settings that are new in the hub chart.
+- **Roll back without a restore if you can.** The migrations only add to the
+  database, so the previous version starts on the upgraded data. Restoring the
+  backup also restores the agent tokens of that moment. An agent from 0.5.0 or
+  earlier gets a new token whenever it misses a heartbeat. If that happened since
+  the backup, the hub refuses it with `409`.
+  Making the backup can already cause that, because it stops the hub. Remove
+  each refused cluster in the hub and approve its agent again.
+- **Agents from 0.1.x** cannot reconnect once the hub has been away for a
+  heartbeat (15 seconds). Upgrade them together with the hub.
+- **Re-register each agent when you upgrade it.** The agent keeps its token in
+  memory, so the hub refuses the new pod with `409` as long as the cluster is
+  still registered (see
+  [Agent gets 409](#agent-gets-409-re-registering-cluster-already-registered-provide-the-current-agent-token-or-remove-the-cluster-first)).
+  Stop the agent, remove the cluster in the hub, upgrade, then approve the agent
+  on the Agents page:
+
+  ```bash
+  kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=0
+  # Remove the cluster on its page in the hub, or DELETE /api/v1/clusters/{id}.
+  # Then run your usual helm upgrade --install command with the new --version.
+  ```
+
+  The cluster gets a new ID. Its earlier alerts and timeline entries stay under
+  the old one. A restarted agent pod or node needs the same steps.
 - **Upgrade hub and agent charts together** when the release changes the
   wire protocol (for example, log streaming), and re-check the agent's
   RBAC rules against the chart's current `values.yaml`.
+
+## Uninstalling
+
+`helm uninstall` of the hub also deletes its volume claim, and with it the
+database: clusters, users, alerts, timeline, and audit log. To keep the claim,
+set this annotation while the hub is still installed:
+
+```bash
+helm upgrade kfleet-hub oci://ghcr.io/1solomonwakhungu/charts/kfleet-hub \
+  --version <installed version> --namespace kfleet-system --reset-then-reuse-values \
+  --set 'persistence.annotations.helm\.sh/resource-policy=keep'
+```
+
+A new installation with the same release name and namespace then uses the old
+database, with its old users and passwords.
 
 ## Troubleshooting
 
@@ -189,10 +255,19 @@ Re-registration rotates the cluster's agent token, so the hub demands proof
 the caller still holds the current credential (`existingAgentToken`). The
 bundled agent carries its token in memory and re-registers fine, but a
 restarted agent process has lost it and the hub never re-issues a stored
-token. **Fix:** remove the cluster (operator or admin, from the cluster
-detail page or `DELETE /api/v1/clusters/{id}`) and let the agent register
-fresh. This is the supported recovery path today; there is no agent-token
-reset endpoint.
+token. **Fix:** stop the agent, remove the cluster (operator or admin, from the
+cluster detail page or `DELETE /api/v1/clusters/{id}`), then start the agent and
+approve it. If an old agent pod is still running when you remove the cluster, as
+during a rolling update, it can register first and the new pod stays refused:
+
+```bash
+kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=0
+# Remove the cluster in the hub, then:
+kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=1
+```
+
+This is the supported recovery path today; there is no agent-token reset
+endpoint.
 
 ### Pod logs return 503 "no agent is connected for this cluster"
 

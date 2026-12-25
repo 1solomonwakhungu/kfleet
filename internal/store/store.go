@@ -53,6 +53,8 @@ type Store interface {
 
 	ListAlertRules(ctx context.Context) ([]types.AlertRule, error)
 	UpsertAlertRule(ctx context.Context, rule types.AlertRule) error
+	// LastAlertTriggeredAt returns the zero time when there is no alert.
+	LastAlertTriggeredAt(ctx context.Context, tenantID, dedupeKey string) (time.Time, error)
 	CreateAlertIfDue(ctx context.Context, alert types.Alert, cooldown time.Duration) (bool, error)
 	ResolveClusterAlerts(ctx context.Context, clusterID string, health types.ClusterHealth, resolvedAt time.Time) error
 	ListAlerts(ctx context.Context, status types.AlertStatus, limit int) ([]types.Alert, error)
@@ -83,7 +85,9 @@ type Store interface {
 	ListUsers(ctx context.Context) ([]types.User, error)
 	// UpdateUser and DeleteUser return ErrLastAdmin instead of applying a
 	// change that would leave the hub with zero enabled admins.
-	UpdateUser(ctx context.Context, id string, role types.Role, disabled bool) error
+	// UpdateUser keeps the current role when role is empty and the current
+	// status when disabled is nil. Disabling a user also ends their sessions.
+	UpdateUser(ctx context.Context, id string, role types.Role, disabled *bool) error
 	DeleteUser(ctx context.Context, id string) error
 	// ResetUserPassword replaces the stored password hash for id and deletes
 	// every session belonging to that user in a single transaction, so a

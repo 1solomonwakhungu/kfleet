@@ -37,9 +37,10 @@ export interface CreateUserInput {
   role: Role
 }
 
+/** Mirrors api.UpdateUserRequest. A field left out keeps its value. */
 export interface UpdateUserInput {
-  role: Role
-  disabled: boolean
+  role?: Role
+  disabled?: boolean
 }
 
 /** Mirrors api.UpdateUserPasswordRequest in pkg/api/api.go. */

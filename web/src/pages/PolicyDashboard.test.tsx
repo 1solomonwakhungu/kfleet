@@ -21,7 +21,7 @@ const response = {
       scope: 'workload',
       status: 'fail',
       subject: { clusterId: 'a', clusterName: 'alpha', namespace: 'apps', kind: 'Pod', name: 'api' },
-      message: 'Pod violates the built-in restricted security profile',
+      message: 'Pod fails the built-in security checks',
       actual: { violations: 'privileged,runAsNonRoot' },
       evaluatedAt: '2026-07-23T12:00:00Z',
     },

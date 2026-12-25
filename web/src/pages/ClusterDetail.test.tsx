@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ClusterDetail from './ClusterDetail'
 import { AuthProvider } from '../auth/AuthContext'
+import { DETAIL_REFRESH_INTERVAL_MS } from '../hooks/useClusterDetail'
 import { api, ApiError } from '../lib/api'
 import type { ClusterStatus } from '../types/cluster'
 import type { PodInfo } from '../types/resources'
@@ -125,6 +126,7 @@ describe('ClusterDetail error states', () => {
     // after findByRole has already seen the heading commit to the DOM.
     await waitFor(() => expect(document.title).toBe('Cluster not found · kfleet'))
     expect(screen.getByRole('link', { name: 'Back to clusters' }).getAttribute('href')).toBe('/')
+    expect(screen.queryByRole('button', { name: 'Remove cluster' })).toBeNull()
   })
 
   it('keeps the retry banner and overview-unavailable state for other failures', async () => {
@@ -195,6 +197,40 @@ describe('ClusterDetail deep links', () => {
     await waitFor(() => expect(podSelect.value).toBe('payments/api-7d9f'))
   })
 
+  it('names the pod when a log link points to one that is gone', async () => {
+    renderDetail('cluster-a', '?tab=logs&pod=payments%2Fapi-old')
+
+    expect(await screen.findByText(/payments\/api-old is not in the latest snapshot/)).toBeTruthy()
+  })
+
+  it('says a cluster that never reported has no heartbeat', async () => {
+    vi.mocked(api.getClusterStatus).mockResolvedValue({
+      ...status,
+      cluster: { ...status.cluster, lastHeartbeat: '0001-01-01T00:00:00Z' },
+    })
+    renderDetail('cluster-a')
+
+    const label = await screen.findByText('Last heartbeat')
+    expect(label.closest('div')?.parentElement?.textContent).not.toMatch(/Dec 31|Jan 1/)
+  })
+
+  it('keeps the log view open when its pod disappears in a refresh', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      renderDetail('cluster-a', '?tab=logs&pod=payments%2Fapi-7d9f')
+      await waitFor(() => expect(api.getPods).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(screen.queryByText(/Choose a pod above/)).toBeNull())
+
+      vi.mocked(api.getPods).mockResolvedValue([pods[1]])
+      await act(async () => vi.advanceTimersByTimeAsync(DETAIL_REFRESH_INTERVAL_MS))
+
+      expect(api.getPods).toHaveBeenCalledTimes(2)
+      expect(screen.queryByText(/Choose a pod above/)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('resolves a deep-linked pod by namespace when pod names collide', async () => {
     vi.spyOn(api, 'getPods').mockResolvedValue([
       { ...pods[0], namespace: 'payments' },
@@ -246,5 +282,96 @@ describe('ClusterDetail deep links', () => {
 
     await waitFor(() => expect(latestSearch).toBe(''))
     expect(searchParam('pod')).toBeNull()
+  })
+
+  it('syncs the search filter query parameter q with the URL', async () => {
+    renderDetail('cluster-a', '?q=api-7d9f')
+
+    const filterInput = (await screen.findByRole('searchbox', { name: 'Filter resources' })) as HTMLInputElement
+    expect(filterInput.value).toBe('api-7d9f')
+    expect(await screen.findByText('api-7d9f')).toBeTruthy()
+    expect(screen.queryByText('worker-1')).toBeNull()
+
+    fireEvent.change(filterInput, { target: { value: 'worker' } })
+    await waitFor(() => expect(searchParam('q')).toBe('worker'))
+  })
+
+  it('renders ShareIncidentMenu actions for brief, HTML snapshot, deep link, and MCP prompt', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    const createObjectURL = vi.fn().mockReturnValue('blob:snapshot')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL })
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    renderDetail('cluster-a', '?namespace=payments')
+    await screen.findByRole('heading', { name: 'Cluster A' })
+
+    // Copy Incident Brief (Markdown)
+    fireEvent.click(screen.getByRole('button', { name: 'Share incident' }))
+    fireEvent.click(await screen.findByText('Copy Incident Brief (Markdown)'))
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    expect(writeText.mock.calls[0][0]).toContain('## Incident Brief: Cluster A')
+
+    // Download Read-Only HTML Snapshot (delayed revokeObjectURL for Safari/Firefox reliability)
+    fireEvent.click(screen.getByRole('button', { name: 'Share incident' }))
+    fireEvent.click(await screen.findByText('Download Read-Only HTML Snapshot'))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:snapshot'), { timeout: 2000 })
+
+    // Copy Deep Link
+    fireEvent.click(screen.getByRole('button', { name: 'Share incident' }))
+    fireEvent.click(await screen.findByText('Copy Deep Link'))
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
+
+    // Copy MCP Prompt for AI
+    fireEvent.click(screen.getByRole('button', { name: 'Share incident' }))
+    fireEvent.click(await screen.findByText('Copy MCP Prompt for AI'))
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(3))
+    expect(writeText.mock.calls[2][0]).toContain('diagnose_cluster')
+    expect(writeText.mock.calls[2][0]).toContain('cluster-a')
+  })
+
+  it('displays plain-English diagnostics when issues exist and jumps straight to logs', async () => {
+    vi.mocked(api.getClusterStatus).mockResolvedValue({
+      ...status,
+      cluster: { ...status.cluster, health: 'degraded' },
+    })
+    vi.mocked(api.getPods).mockResolvedValue([
+      {
+        name: 'checkout-0',
+        namespace: 'payments',
+        phase: 'Running',
+        nodeName: 'node-1',
+        restartCount: 5,
+        ready: false,
+        startTime: '2026-07-19T09:00:00Z',
+      },
+    ])
+    vi.mocked(api.getEvents).mockResolvedValue([
+      {
+        clusterId: 'cluster-a',
+        namespace: 'payments',
+        reason: 'OOMKilled',
+        message: 'Container checkout exceeded memory limit',
+        type: 'Warning',
+        count: 3,
+        lastTimestamp: '2026-07-19T11:59:00Z',
+      },
+    ])
+
+    renderDetail('cluster-a')
+
+    expect(await screen.findByRole('heading', { name: 'Plain-English diagnostics' })).toBeTruthy()
+    expect(screen.getByText(/Container ran out of memory/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect logs' }))
+    await waitFor(() => expect(searchParam('tab')).toBe('logs'))
+    expect(searchParam('pod')).toBe('payments/checkout-0')
   })
 })

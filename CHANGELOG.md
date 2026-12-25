@@ -9,6 +9,42 @@ This changelog begins in September 2026; older releases (v0.1.0 through
 v0.1.2) predate it. Their notes live on the
 [GitHub releases page](https://github.com/1solomonwakhungu/kfleet/releases).
 
+## [0.6.0](https://github.com/1solomonwakhungu/kfleet/compare/v0.5.0...v0.6.0) (2026-12-25)
+
+
+### Features
+
+* **cli:** add kfleet mcp-config, onboarding and sharing docs, and landing-page CI job ([#112](https://github.com/1solomonwakhungu/kfleet/issues/112)) ([ea58b21](https://github.com/1solomonwakhungu/kfleet/commit/ea58b215ab49bfffd593e76e098b6265414624c0))
+* **landing:** add hero MCP quick-connect, live demo entry, and read-only trust proof ([#113](https://github.com/1solomonwakhungu/kfleet/issues/113)) ([aea95d6](https://github.com/1solomonwakhungu/kfleet/commit/aea95d6084070c02b356742a0c319b3ecf292be2))
+* **mcp:** add read-only annotations, prompts, resources, deep UI links, and richer diagnostics ([#114](https://github.com/1solomonwakhungu/kfleet/issues/114)) ([8b0a7fd](https://github.com/1solomonwakhungu/kfleet/commit/8b0a7fdb22d81d1ade10f45168eeb78f733b9d71))
+* **web:** add fleet triage card, shareable incident snapshots, plain-English diagnostics, and log controls ([#115](https://github.com/1solomonwakhungu/kfleet/issues/115)) ([3cce4ab](https://github.com/1solomonwakhungu/kfleet/commit/3cce4ab19f049be4fdc252e0d1d86a97e8466492))
+
+
+### Bug fixes
+
+* **agent:** stop vouching for a cluster the agent cannot read ([#127](https://github.com/1solomonwakhungu/kfleet/issues/127)) ([4dfa82a](https://github.com/1solomonwakhungu/kfleet/commit/4dfa82a380cacf7e7cae2abf5b028551226e7b61))
+* **charts:** stop installs that run but cannot be used ([#134](https://github.com/1solomonwakhungu/kfleet/issues/134)) ([7e9e5dd](https://github.com/1solomonwakhungu/kfleet/commit/7e9e5dde917dd26edd684a80ec685db4528daebe))
+* **cli:** keep the quickstart hub reachable and only clean up its own clusters ([#125](https://github.com/1solomonwakhungu/kfleet/issues/125)) ([3f1c7e7](https://github.com/1solomonwakhungu/kfleet/commit/3f1c7e7ac12918452b1757550e62eb96f459a926))
+* correct cluster and alert answers that were wrong ([#124](https://github.com/1solomonwakhungu/kfleet/issues/124)) ([eedf3b5](https://github.com/1solomonwakhungu/kfleet/commit/eedf3b5a9745311e2df23d4513e778e245f3d1c7))
+* **deps:** bump Go toolchain and x/net to resolve govulncheck advisories ([#116](https://github.com/1solomonwakhungu/kfleet/issues/116)) ([a7e5856](https://github.com/1solomonwakhungu/kfleet/commit/a7e585669e5e9d53839dbb4aedd79c787fee10fe))
+* **dev:** keep the source scripts away from other clusters ([#132](https://github.com/1solomonwakhungu/kfleet/issues/132)) ([2252083](https://github.com/1solomonwakhungu/kfleet/commit/22520838edb8ee434930dde599f3ca947435cc20))
+* do not send hub credentials to another address on a redirect ([#152](https://github.com/1solomonwakhungu/kfleet/issues/152)) ([e18c5ff](https://github.com/1solomonwakhungu/kfleet/commit/e18c5ff049b774b46b6c7d2f7825e9b5481da5a0))
+* end live access when a session ends ([#122](https://github.com/1solomonwakhungu/kfleet/issues/122)) ([76971b7](https://github.com/1solomonwakhungu/kfleet/commit/76971b7b2f11df1ed18de3f5611257b5d19027fd))
+* **hub:** always close the database on shutdown and document a safe restore ([#120](https://github.com/1solomonwakhungu/kfleet/issues/120)) ([292e43b](https://github.com/1solomonwakhungu/kfleet/commit/292e43b7bf512c6e647d4fe963e526fc9587ea17))
+* **hub:** do not alert for clusters that were silent while the hub was down ([#133](https://github.com/1solomonwakhungu/kfleet/issues/133)) ([601ab1b](https://github.com/1solomonwakhungu/kfleet/commit/601ab1ba8d6538c043d3cb4dcb63a366140b5359))
+* **mcp:** reject arguments the tools cannot read ([#126](https://github.com/1solomonwakhungu/kfleet/issues/126)) ([c6febbd](https://github.com/1solomonwakhungu/kfleet/commit/c6febbd51de8c0840a1cab4af1e7ea1cfbde55dc))
+* open logs of pods with sidecars and name the object of an event ([#129](https://github.com/1solomonwakhungu/kfleet/issues/129)) ([a800bf4](https://github.com/1solomonwakhungu/kfleet/commit/a800bf4aa8d1c5288456fc74821e9e361c499e4d))
+* **policy:** do not pass pods that add capabilities back ([#131](https://github.com/1solomonwakhungu/kfleet/issues/131)) ([a5f2ceb](https://github.com/1solomonwakhungu/kfleet/commit/a5f2ceb5328c8f63fcd8beb52d6c015dec0ab4b1))
+* say what is wrong when a first run fails ([#121](https://github.com/1solomonwakhungu/kfleet/issues/121)) ([ceade7c](https://github.com/1solomonwakhungu/kfleet/commit/ceade7ca9c64fbc0db37ced4ca3c04808cfdcf7e))
+* **web:** keep row actions in view on phones and report failed loads ([#128](https://github.com/1solomonwakhungu/kfleet/issues/128)) ([3289815](https://github.com/1solomonwakhungu/kfleet/commit/32898155f37adbccb266c911a67c6afc836cd4a3))
+* **web:** refresh the cluster page while it is open ([#123](https://github.com/1solomonwakhungu/kfleet/issues/123)) ([a57c34c](https://github.com/1solomonwakhungu/kfleet/commit/a57c34ca8d617903227811129462a39c555cde34))
+
+
+### Documentation
+
+* keep the local hub address out of release version rewrites ([#119](https://github.com/1solomonwakhungu/kfleet/issues/119)) ([6da49cf](https://github.com/1solomonwakhungu/kfleet/commit/6da49cf699f422e08ff0889ba5e2c94b712c821c))
+* upgrade agents, roll back, and use a proxy without getting stuck ([#130](https://github.com/1solomonwakhungu/kfleet/issues/130)) ([49f3ab1](https://github.com/1solomonwakhungu/kfleet/commit/49f3ab15e35e7c5ff86eb21d54155be658c4a117))
+
 ## [0.5.0](https://github.com/1solomonwakhungu/kfleet/compare/v0.4.0...v0.5.0) (2026-11-24)
 
 

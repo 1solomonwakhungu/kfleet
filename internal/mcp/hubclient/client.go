@@ -11,21 +11,28 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/1solomonwakhungu/kfleet/internal/hubredirect"
 	"github.com/1solomonwakhungu/kfleet/pkg/api"
 	"github.com/1solomonwakhungu/kfleet/pkg/types"
 )
 
-const requestTimeout = 15 * time.Second
+const (
+	requestTimeout = 15 * time.Second
+	tenantHeader   = "X-Kfleet-Tenant-ID"
+	tenantEnvVar   = "KFLEET_TENANT_ID"
+)
 
 // Client calls the kfleet hub REST API.
 type Client struct {
 	hubURL     string
 	token      string
+	tenantID   string
 	username   string
 	password   string
 	httpClient *http.Client
@@ -52,6 +59,7 @@ func NewWithCredentials(hubURL, username, password string) (*Client, error) {
 	client.username = username
 	client.password = password
 	client.httpClient.Jar = jar
+	client.httpClient.CheckRedirect = hubredirect.Check
 	return client, nil
 }
 
@@ -65,11 +73,45 @@ func New(hubURL, token string) (*Client, error) {
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return nil, fmt.Errorf("invalid hub URL %q", hubURL)
 	}
-	return &Client{
+	client := &Client{
 		hubURL:     hubURL,
 		token:      strings.TrimSpace(token),
+		tenantID:   strings.TrimSpace(os.Getenv(tenantEnvVar)),
 		httpClient: &http.Client{Timeout: requestTimeout},
-	}, nil
+	}
+	if client.token != "" {
+		client.httpClient.CheckRedirect = hubredirect.Check
+	}
+	return client, nil
+}
+
+// HubBaseURL returns the normalized base URL of the target kfleet hub without a
+// trailing slash.
+func (c *Client) HubBaseURL() string {
+	if c == nil {
+		return ""
+	}
+	return c.hubURL
+}
+
+// SetTenantID overrides the tenant ID sent in the X-Kfleet-Tenant-ID header on
+// hub API requests. An empty value clears the header.
+//
+// SetTenantID is intended for initial client setup and must be called before
+// issuing concurrent requests with the client.
+func (c *Client) SetTenantID(tenantID string) {
+	if c == nil {
+		return
+	}
+	c.tenantID = strings.TrimSpace(tenantID)
+}
+
+// TenantID returns the configured tenant ID, or an empty string when unset.
+func (c *Client) TenantID() string {
+	if c == nil {
+		return ""
+	}
+	return c.tenantID
 }
 
 // GetRuntimeInfo returns the hub's runtime metadata without requiring credentials.
@@ -138,6 +180,119 @@ func (c *Client) ListNamespaces(ctx context.Context, id string) ([]string, error
 		return nil, err
 	}
 	return namespaces, nil
+}
+
+// GetDeployments returns deployments in a cluster, optionally limited to a namespace.
+func (c *Client) GetDeployments(ctx context.Context, id, namespace string) ([]types.Deployment, error) {
+	query := url.Values{}
+	if namespace = strings.TrimSpace(namespace); namespace != "" {
+		query.Set("namespace", namespace)
+	}
+	var deployments []types.Deployment
+	if err := c.get(ctx, clusterPath(id, "/deployments"), query, &deployments); err != nil {
+		return nil, err
+	}
+	if deployments == nil {
+		deployments = make([]types.Deployment, 0)
+	}
+	return deployments, nil
+}
+
+// GetServices returns services in a cluster, optionally limited to a namespace.
+func (c *Client) GetServices(ctx context.Context, id, namespace string) ([]types.Service, error) {
+	query := url.Values{}
+	if namespace = strings.TrimSpace(namespace); namespace != "" {
+		query.Set("namespace", namespace)
+	}
+	var services []types.Service
+	if err := c.get(ctx, clusterPath(id, "/services"), query, &services); err != nil {
+		return nil, err
+	}
+	if services == nil {
+		services = make([]types.Service, 0)
+	}
+	return services, nil
+}
+
+// PolicyResultsQuery narrows a GetPolicyResults call. An empty ClusterID
+// evaluates policies across the whole tenant fleet.
+type PolicyResultsQuery struct {
+	ClusterID string
+	Status    string
+	Severity  string
+	PolicyID  string
+}
+
+// GetPolicyResults returns evaluated policy results and summary counts,
+// optionally scoped to one cluster and filtered by status, severity, or policy ID.
+func (c *Client) GetPolicyResults(ctx context.Context, q PolicyResultsQuery) (api.PolicyResultsResponse, error) {
+	query := url.Values{}
+	if status := strings.TrimSpace(q.Status); status != "" {
+		query.Set("status", status)
+	}
+	if severity := strings.TrimSpace(q.Severity); severity != "" {
+		query.Set("severity", severity)
+	}
+	if policyID := strings.TrimSpace(q.PolicyID); policyID != "" {
+		query.Set("policyId", policyID)
+	}
+
+	path := "/api/v1/policies/results"
+	if clusterID := strings.TrimSpace(q.ClusterID); clusterID != "" {
+		path = clusterPath(clusterID, "/policy-results")
+	}
+
+	var response api.PolicyResultsResponse
+	if err := c.get(ctx, path, query, &response); err != nil {
+		return api.PolicyResultsResponse{}, err
+	}
+	if response.Results == nil {
+		response.Results = make([]types.PolicyResult, 0)
+	}
+	return response, nil
+}
+
+// ListPolicies returns the catalog of built-in read-only drift and security policies.
+func (c *Client) ListPolicies(ctx context.Context) ([]types.Policy, error) {
+	var response api.PolicyListResponse
+	if err := c.get(ctx, "/api/v1/policies", nil, &response); err != nil {
+		return nil, err
+	}
+	if response.Policies == nil {
+		response.Policies = make([]types.Policy, 0)
+	}
+	return response.Policies, nil
+}
+
+// AlertsQuery narrows a ListAlerts call by alert status and result limit.
+type AlertsQuery struct {
+	Status string
+	Limit  int
+}
+
+type alertListResponse struct {
+	Alerts []types.Alert `json:"alerts"`
+}
+
+// ListAlerts returns durable fleet health alerts, optionally filtered by status
+// (firing, acknowledged, resolved) and bounded by limit.
+func (c *Client) ListAlerts(ctx context.Context, q AlertsQuery) ([]types.Alert, error) {
+	query := url.Values{}
+	if status := strings.TrimSpace(q.Status); status != "" {
+		query.Set("status", status)
+	}
+	if q.Limit > 0 {
+		query.Set("limit", strconv.Itoa(q.Limit))
+	}
+
+	var response alertListResponse
+	if err := c.get(ctx, "/api/v1/alerts", query, &response); err != nil {
+		return nil, err
+	}
+	if response.Alerts == nil {
+		response.Alerts = make([]types.Alert, 0)
+	}
+	return response.Alerts, nil
 }
 
 // PodLogsQuery selects the log output GetPodLogs fetches.
@@ -357,6 +512,9 @@ func (c *Client) doGet(ctx context.Context, path string, query url.Values, accep
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
+	if c.tenantID != "" {
+		req.Header.Set(tenantHeader, c.tenantID)
+	}
 
 	response, err := c.httpClient.Do(req)
 	if err != nil {
@@ -387,6 +545,10 @@ func (c *Client) ensureAuthenticated(ctx context.Context) error {
 		return fmt.Errorf("authenticate with hub: %w", err)
 	}
 	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode == http.StatusMethodNotAllowed && c.isDemoHub(ctx) {
+		c.loggedIn = true
+		return nil
+	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
 		var apiError api.ErrorResponse
@@ -395,6 +557,20 @@ func (c *Client) ensureAuthenticated(ctx context.Context) error {
 		}
 		return fmt.Errorf("hub login returned %s", response.Status)
 	}
+	// The client only returns a Secure cookie over HTTPS or to localhost.
+	// Without it every request would fail as if the login had been wrong. Ask for
+	// the address that answered, which is HTTPS when an ingress redirects.
+	if c.httpClient.Jar != nil && len(response.Cookies()) > 0 && len(c.httpClient.Jar.Cookies(response.Request.URL)) == 0 {
+		return fmt.Errorf("signed in to %s, but the hub's session cookie only works over HTTPS; use an https:// hub URL, or set KFLEET_SESSION_COOKIE_INSECURE=true on a hub you only reach over a trusted network", c.hubURL)
+	}
 	c.loggedIn = true
 	return nil
+}
+
+// isDemoHub reports whether the hub serves public demo data, which needs no
+// login and refuses one.
+func (c *Client) isDemoHub(ctx context.Context) bool {
+	anonymous := &Client{hubURL: c.hubURL, httpClient: c.httpClient}
+	info, err := anonymous.GetRuntimeInfo(ctx)
+	return err == nil && info.DemoMode
 }

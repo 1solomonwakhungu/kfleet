@@ -12,6 +12,10 @@
 {{- else -}}
 {{- $hubURL = printf "http://127.0.0.1:%v" $port -}}
 {{- end -}}
+{{- $agentHubURL := $hubURL -}}
+{{- if not (and .Values.ingress.enabled .Values.ingress.hosts) -}}
+{{- $agentHubURL = printf "http://%s.%s.svc:%v" $fullname $ns $port -}}
+{{- end -}}
 
 The kfleet hub has been installed. Release: {{ .Release.Name }}
 
@@ -43,6 +47,9 @@ The kfleet hub has been installed. Release: {{ .Release.Name }}
 
     kubectl -n {{ $ns }} get secret {{ include "kfleet-hub.bootstrapAdmin.secretName" . }} -o jsonpath='{.data.{{ include "kfleet-hub.bootstrapAdmin.passwordKey" . }}}' | base64 -d && echo
 
+    The hub reads it only while it has no users. After that, changing the
+    Secret does not change the password.
+
 {{- $nextStep := 4 }}
 {{- if not .Values.registration.existingSecret }}
 
@@ -53,14 +60,19 @@ The kfleet hub has been installed. Release: {{ .Release.Name }}
 {{- $nextStep = 5 }}
 {{- end }}
 
-{{ $nextStep }}. Install an agent into every cluster you want to manage. hub.url must be
-   reachable from that cluster:
+{{ $nextStep }}. Install an agent into every cluster you want to manage, then approve it on
+   the Agents page of the hub. hub.url must be reachable from that cluster.
+{{- if not (and .Values.ingress.enabled .Values.ingress.hosts) }}
+   The address below only works in the hub's own cluster. For other clusters,
+   expose the hub first, for example with an Ingress.
+{{- end }}
 
     helm upgrade --install kfleet-agent \
       oci://ghcr.io/1solomonwakhungu/charts/kfleet-agent \
+      --version {{ .Chart.Version }} \
       --kube-context my-cluster \
       --namespace kfleet-system \
       --create-namespace \
-      --set hub.url={{ $hubURL }} \
+      --set hub.url={{ $agentHubURL }} \
       --set hub.token="$KFLEET_REGISTRATION_TOKEN" \
       --set cluster.name=my-cluster

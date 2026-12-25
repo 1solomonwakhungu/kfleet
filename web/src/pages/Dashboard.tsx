@@ -1,14 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Blankslate } from '@primer/react/experimental'
 import { Button, Flash, Heading, Text } from '@primer/react'
 import { AlertIcon, SearchIcon, ServerIcon, SyncIcon } from '@primer/octicons-react'
 
 import { ClusterCard } from '../components/ClusterCard'
 import { DashboardSkeleton } from '../components/dashboard/DashboardSkeleton'
+import { EmptyFleetOnboarding } from '../components/dashboard/EmptyFleetOnboarding'
 import { FleetControls, type FleetSort, type HealthFilter } from '../components/dashboard/FleetControls'
 import { FleetSummary } from '../components/dashboard/FleetSummary'
+import { FleetTriageCard } from '../components/dashboard/FleetTriageCard'
 import { useClusters } from '../hooks/useClusters'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { useFleetTriage } from '../hooks/useFleetTriage'
 import type { Cluster, ClusterHealth } from '../types/cluster'
 import layout from '../styles/layout.module.css'
 import styles from './Dashboard.module.css'
@@ -67,9 +70,14 @@ function matchesSearch(cluster: Cluster, query: string) {
 export function Dashboard() {
   useDocumentTitle('Dashboard · kfleet')
   const { clusters, loading, error, refresh } = useClusters()
+  const { alerts, failingPolicies, refresh: refreshTriage } = useFleetTriage()
   const [search, setSearch] = useState('')
   const [healthFilter, setHealthFilter] = useState<HealthFilter>('all')
   const [sort, setSort] = useState<FleetSort>('health')
+
+  const refreshAll = useCallback(async () => {
+    await Promise.allSettled([refresh(), refreshTriage()])
+  }, [refresh, refreshTriage])
 
   const visibleClusters = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -101,7 +109,7 @@ export function Dashboard() {
           <Text size="small" className={`${layout.mono} ${layout.muted} ${styles.refreshNote}`}>
             Auto-refresh · 5s
           </Text>
-          <Button leadingVisual={SyncIcon} variant="primary" disabled={loading} onClick={() => void refresh()}>
+          <Button leadingVisual={SyncIcon} variant="primary" disabled={loading} onClick={() => void refreshAll()}>
             {loading ? 'Refreshing…' : 'Refresh fleet'}
           </Button>
         </div>
@@ -111,7 +119,13 @@ export function Dashboard() {
         <DashboardSkeleton />
       ) : (
         <>
-          <FleetSummary clusters={clusters} />
+          <FleetTriageCard
+            clusters={clusters}
+            alerts={alerts}
+            failingPolicies={failingPolicies}
+          />
+
+          {!(error && clusters.length === 0) && <FleetSummary clusters={clusters} />}
 
           {error && clusters.length > 0 && (
             <Flash variant="danger" className={styles.flash}>
@@ -170,13 +184,7 @@ export function Dashboard() {
                 onAction={() => void refresh()}
               />
             ) : clusters.length === 0 ? (
-              <DashboardState
-                icon={ServerIcon}
-                title="No clusters registered"
-                description="Connect a kfleet agent to this hub to begin monitoring its Kubernetes cluster."
-                actionLabel="Check again"
-                onAction={() => void refresh()}
-              />
+              <EmptyFleetOnboarding onRefresh={() => void refreshAll()} />
             ) : visibleClusters.length === 0 ? (
               <DashboardState
                 icon={SearchIcon}
