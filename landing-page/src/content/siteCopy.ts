@@ -830,7 +830,7 @@ export const siteCopy: SiteCopy = {
         index: '01',
         title: 'The hub is the boundary',
         description:
-          'One static Go binary serves the embedded React UI, REST API, live dashboard WebSocket, SSE log relay, policy engine, signed alert worker, Prometheus /metrics, and MCP clients behind role-based auth (admin, operator, read_only) and an append-only audit log.',
+          'One static Go binary serves the embedded React UI, REST API, WebSocket API, SSE log relay, policy engine, signed alert worker, Prometheus /metrics, and MCP clients behind role-based auth (admin, operator, read_only) and an append-only audit log.',
       },
       {
         index: '02',

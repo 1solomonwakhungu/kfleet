@@ -53,11 +53,30 @@ go build ./...
 go vet ./...
 ```
 
-Frontend changes should also build the embedded web UI:
+`make test` covers Go only. For changes in `web/`, also run:
 
 ```bash
-make web-build
+cd web
+npm ci
+npm run test:run
+npx tsc --noEmit
+npm run build
 ```
+
+For changes in `landing-page/`, run `npm ci`, `npm run lint`, and `npm run build` there. CI also lints the Helm charts and runs `govulncheck ./...`.
+
+While you work on the web UI, start the hub as described in the README and run `npm run dev` in `web/`. The dev server sends API calls to the hub on port 8080.
+
+To run the agent from source against your current kubectl context:
+
+```bash
+KFLEET_HUB_URL=http://localhost:8080 \
+KFLEET_HUB_TOKEN=local-dev-registration-token \
+KFLEET_CLUSTER_NAME=dev \
+go run ./cmd/agent
+```
+
+Then approve it on the Agents page.
 
 Add or update tests for behavior changes. Do not commit generated binaries, local databases, credentials, or environment-specific configuration.
 

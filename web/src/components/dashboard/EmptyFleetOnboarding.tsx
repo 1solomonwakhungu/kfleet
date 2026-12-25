@@ -31,7 +31,7 @@ const SNIPPETS: Record<SnippetMode, { label: string; command: string; caption: s
   quickstart: {
     label: 'Quickstart CLI',
     command: 'kfleet quickstart',
-    caption: 'Launches the read-only agent against your current kubectl context with zero write permissions.',
+    caption: 'Creates three local kind clusters with a hub and agents of their own, to try kfleet out. To connect an existing cluster to this hub, use Helm.',
   },
   helm: {
     label: 'Helm install',

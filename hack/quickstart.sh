@@ -21,6 +21,13 @@ for cmd in kind kubectl helm docker; do
 done
 echo "All prerequisites found."
 
+# The hub keeps its first admin password and refuses restarted agents, so an
+# existing installation cannot be updated in place.
+if helm status kfleet-hub --kube-context kind-kfleet-1 &>/dev/null; then
+    echo "ERROR: kfleet is already installed on kfleet-1. Run ./hack/cleanup.sh first." >&2
+    exit 1
+fi
+
 for i in $(seq 1 "$CLUSTERS"); do
     if kind get clusters 2>/dev/null | grep -q "kfleet-$i"; then
         echo "Cluster kfleet-$i already exists, skipping."
@@ -102,15 +109,31 @@ for i in $(seq 1 "$CLUSTERS"); do
         --wait --timeout 60s
 done
 
-echo "Waiting for agents to register..."
+hub_api() {
+    local path=$1
+    shift
+    curl --fail --silent --cookie "$COOKIE_FILE" --header "X-Kfleet-CSRF: 1" "$@" "http://localhost:${HUB_PORT}/api/v1${path}"
+}
+
+echo "Waiting for agents to connect..."
+CONNECTED=0
 for attempt in $(seq 1 24); do
     sleep 5
-    REGISTERED=$(curl -s --cookie "$COOKIE_FILE" "http://localhost:${HUB_PORT}/api/v1/clusters" 2>/dev/null | grep -o '"id"' | wc -l)
-    echo "  Attempt $attempt: $REGISTERED/$CLUSTERS clusters registered"
-    if [ "$REGISTERED" -ge "$CLUSTERS" ]; then
+    for id in $(hub_api /agents/pending | grep -o '"id":"[^"]*"' | cut -d '"' -f 4); do
+        hub_api "/agents/$id/approve" --request POST >/dev/null || true
+    done
+    CONNECTED=$( (hub_api /clusters | grep -oE '"health":"(healthy|degraded)"' || true) | wc -l | tr -d ' ')
+    echo "  Attempt $attempt: $CONNECTED/$CLUSTERS clusters connected"
+    if [ "$CONNECTED" -ge "$CLUSTERS" ]; then
         break
     fi
 done
+if [ "$CONNECTED" -lt "$CLUSTERS" ]; then
+    echo "ERROR: not every agent connected. Look at the logs, for example:" >&2
+    echo "  kubectl --context kind-kfleet-1 logs deploy/kfleet-agent" >&2
+    echo "Then run ./hack/cleanup.sh and try again." >&2
+    exit 1
+fi
 
 echo ""
 echo "=============================================="
