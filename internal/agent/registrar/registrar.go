@@ -161,6 +161,13 @@ func (r *Registrar) Token() string {
 	return r.token
 }
 
+// Approved reports whether the hub has approved the agent.
+func (r *Registrar) Approved() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.approved
+}
+
 func (r *Registrar) setApproved(approved bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
