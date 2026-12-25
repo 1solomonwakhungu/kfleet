@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/1solomonwakhungu/kfleet/internal/hubredirect"
 )
 
 // errInvalidHubCA is returned when KFLEET_HUB_CA holds no usable certificate.
@@ -40,13 +42,14 @@ func (c *Config) HubTLSConfig() *tls.Config {
 // pool trusts the configured hub CA bundle, falling back to the default
 // transport when no bundle is set. timeout bounds whole requests; pass 0 for
 // long-lived connections such as the log channel WebSocket, where a request
-// timeout would close the channel mid-stream.
+// timeout would close the channel mid-stream. The client does not follow a
+// redirect to another address, because every request carries a token.
 func (c *Config) HubHTTPClient(timeout time.Duration) *http.Client {
 	tlsConfig := c.HubTLSConfig()
 	if tlsConfig == nil {
-		return &http.Client{Timeout: timeout}
+		return &http.Client{Timeout: timeout, CheckRedirect: hubredirect.Check}
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig.RootCAs = tlsConfig.RootCAs
-	return &http.Client{Timeout: timeout, Transport: transport}
+	return &http.Client{Timeout: timeout, Transport: transport, CheckRedirect: hubredirect.Check}
 }

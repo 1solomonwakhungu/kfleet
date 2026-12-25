@@ -26,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/1solomonwakhungu/kfleet/internal/hubredirect"
 	kfleetmcp "github.com/1solomonwakhungu/kfleet/internal/mcp"
 	"github.com/1solomonwakhungu/kfleet/internal/version"
 )
@@ -576,6 +577,7 @@ func (a app) connectAgents(ctx context.Context, port int, username, password str
 	}
 	client := *a.http
 	client.Jar = jar
+	client.CheckRedirect = hubredirect.Check
 	hubURL := fmt.Sprintf("http://localhost:%d", port)
 	loginBody, err := json.Marshal(map[string]string{"username": username, "password": password})
 	if err != nil {
