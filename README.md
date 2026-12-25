@@ -412,7 +412,7 @@ A standalone MCP binary entrypoint also lives at `./cmd/mcp`.
 
 | Feature | What it does | Details |
 | --- | --- | --- |
-| Fleet dashboard & triage | Fleet Triage **Needs Attention** summary, zero-cluster quickstart onboarding, cluster health, Kubernetes version, node & pod counts, name/label search, and a refresh every 5 seconds | [sharing-and-onboarding.md](docs/sharing-and-onboarding.md) |
+| Fleet dashboard & triage | Fleet Triage **Needs Attention** summary, zero-cluster quickstart onboarding, cluster health, Kubernetes version, node & pod counts, name/label search, and live WebSocket updates | [sharing-and-onboarding.md](docs/sharing-and-onboarding.md) |
 | Cluster detail & diagnostics | Pods, deployments, services, events, node capacity, labels, plain-English diagnostic explanations, and deep links to tabs, namespaces, and pods | |
 | Shareable incident artifacts | 1-click Markdown incident brief, self-contained read-only HTML snapshot export, and 1-click MCP prompt sharing | [sharing-and-onboarding.md](docs/sharing-and-onboarding.md) |
 | Pod logs | Live log streaming through the reverse agent channel with follow, `tailLines`, `sinceSeconds`, `previous`, and search | [pod-logs.md](docs/pod-logs.md) |
