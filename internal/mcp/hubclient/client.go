@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/1solomonwakhungu/kfleet/internal/hubredirect"
 	"github.com/1solomonwakhungu/kfleet/pkg/api"
 	"github.com/1solomonwakhungu/kfleet/pkg/types"
 )
@@ -58,6 +59,7 @@ func NewWithCredentials(hubURL, username, password string) (*Client, error) {
 	client.username = username
 	client.password = password
 	client.httpClient.Jar = jar
+	client.httpClient.CheckRedirect = hubredirect.Check
 	return client, nil
 }
 
@@ -71,12 +73,16 @@ func New(hubURL, token string) (*Client, error) {
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return nil, fmt.Errorf("invalid hub URL %q", hubURL)
 	}
-	return &Client{
+	client := &Client{
 		hubURL:     hubURL,
 		token:      strings.TrimSpace(token),
 		tenantID:   strings.TrimSpace(os.Getenv(tenantEnvVar)),
 		httpClient: &http.Client{Timeout: requestTimeout},
-	}, nil
+	}
+	if client.token != "" {
+		client.httpClient.CheckRedirect = hubredirect.Check
+	}
+	return client, nil
 }
 
 // HubBaseURL returns the normalized base URL of the target kfleet hub without a

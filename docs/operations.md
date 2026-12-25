@@ -38,7 +38,7 @@ registration forever.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `KFLEET_HUB_URL` | required | Absolute http(s) URL of the hub. |
+| `KFLEET_HUB_URL` | required | Absolute http(s) URL of the hub. The agent does not follow a redirect to another host or port, because it would hand over its token. A redirect from `http://` to `https://` on the default ports works if the proxy answers `307` or `308`. |
 | `KFLEET_HUB_TOKEN` | required | Registration token used at `/api/v1/agents/register`. After registration the agent keeps its per-agent token in memory for the process lifetime. |
 | `KFLEET_CLUSTER_NAME` | required | Cluster name registered with the hub. |
 | `KFLEET_REPORT_INTERVAL` | `30s` | How often a full snapshot is reported. Liveness heartbeats are fixed at 15s. |
@@ -77,7 +77,7 @@ cluster in the hub. Then set the variables, scale back to 1, and approve it agai
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `KFLEET_HUB_URL` | required | Hub base URL the MCP server calls. |
+| `KFLEET_HUB_URL` | required | Hub base URL the MCP server calls. With credentials, redirects follow the same rule as for the agent. |
 | `KFLEET_HUB_USERNAME` | required | Hub user for the MCP server. Use a dedicated `read_only` account. Not needed for a demo-mode hub. |
 | `KFLEET_HUB_PASSWORD` | required | Password for that user. Not needed for a demo-mode hub. |
 
