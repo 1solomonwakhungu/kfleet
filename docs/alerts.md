@@ -144,10 +144,35 @@ KFLEET_DB_PATH="$alert_db" \
 KFLEET_ALERT_WEBHOOK_URL="http://127.0.0.1:9099/webhook" \
 KFLEET_ALERT_WEBHOOK_SECRET="local-test-secret" \
 KFLEET_ALERT_RETRY_BASE=500ms \
+KFLEET_SESSION_COOKIE_INSECURE=true \
+KFLEET_BOOTSTRAP_ADMIN_USERNAME=admin \
+KFLEET_BOOTSTRAP_ADMIN_EMAIL=admin@localhost \
+KFLEET_BOOTSTRAP_ADMIN_PASSWORD='local-development-password' \
+KFLEET_REGISTRATION_TOKEN=local-dev-registration-token \
 go run ./cmd/hub
 ```
 
-Inspect accepted attempts:
+Terminal 3 plays the agent of a cluster with one of three nodes down, which fires the `fleet-health-degraded` rule:
+
+```bash
+hub=http://localhost:8080
+jar="$(mktemp)"
+registration="$(curl --fail -sS "$hub/api/v1/agents/register" \
+  -H 'Authorization: Bearer local-dev-registration-token' \
+  -d '{"name":"alert-test"}')"
+cluster="$(echo "$registration" | sed 's/.*"clusterId":"\([^"]*\)".*/\1/')"
+token="$(echo "$registration" | sed 's/.*"token":"\([^"]*\)".*/\1/')"
+
+curl --fail -sS -o /dev/null -c "$jar" "$hub/api/v1/auth/login" \
+  -d '{"username":"admin","password":"local-development-password"}'
+curl --fail -sS -o /dev/null -b "$jar" -H 'X-Kfleet-CSRF: 1' \
+  -X POST "$hub/api/v1/agents/$cluster/approve"
+curl --fail -sS -o /dev/null "$hub/api/v1/agents/heartbeat" \
+  -H "Authorization: Bearer $token" \
+  -d "{\"clusterId\":\"$cluster\",\"nodeCount\":3,\"healthyNodes\":2}"
+```
+
+The receiver rejects the first two attempts and accepts the third about four seconds after the alert. Inspect all attempts, including the rejected ones:
 
 ```bash
 curl --fail http://127.0.0.1:9099/received

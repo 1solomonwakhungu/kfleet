@@ -40,7 +40,7 @@
   <g text-anchor="middle" fill="#9198a1" font-size="12.5">
     <text x="140" y="88">embedded web UI</text>
     <text x="370" y="88">any MCP client</text>
-    <text x="600" y="88">MCP server, 9 read-only tools</text>
+    <text x="600" y="88">MCP server, 13 read-only tools</text>
     <text x="830" y="88">scrapes aggregates</text>
     <text x="1060" y="88">your alert endpoint</text>
   </g>
@@ -55,7 +55,7 @@
   </g>
   <g fill="#9198a1" font-size="12.5">
     <text x="152" y="148">HTTPS session,</text>
-    <text x="152" y="165">WebSocket, SSE</text>
+    <text x="152" y="165">SSE for pod logs</text>
     <text x="484" y="62" text-anchor="middle">stdio</text>
     <text x="612" y="148">REST API as a</text>
     <text x="612" y="165">read-only user</text>
@@ -85,7 +85,7 @@
   </g>
   <g text-anchor="middle" fill="#9198a1" font-size="12.5">
     <text x="195" y="302">sessions · RBAC · audit log</text>
-    <text x="465" y="302">WebSocket to the dashboard</text>
+    <text x="465" y="302">WebSocket API</text>
     <text x="735" y="302">agent channel in, SSE out</text>
     <text x="1005" y="302">7 drift checks · health alerts</text>
     <text x="600" y="406">latest cluster snapshots · operational timeline · alerts · users · audit</text>
