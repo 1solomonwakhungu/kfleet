@@ -19,6 +19,10 @@ import (
 )
 
 func main() {
+	if code, handled := handleArguments(os.Args[1:], os.Stdout, os.Stderr); handled {
+		os.Exit(code)
+	}
+
 	if len(os.Args) > 1 && os.Args[1] == "mcp" {
 		if err := kfleetmcp.RunStdio(); err != nil {
 			_, _ = fmt.Fprintf(os.Stderr, "kfleet MCP server: %v\n", err)

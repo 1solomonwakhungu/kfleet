@@ -172,9 +172,12 @@ func TestConfigureHubClientReportsProbeFailureWhenUnauthenticated(t *testing.T) 
 	if err == nil {
 		t.Fatal("configureHubClient(probe error) error = nil, want error")
 	}
-	if !strings.Contains(err.Error(), "KFLEET_HUB_USERNAME and KFLEET_HUB_PASSWORD are required") ||
-		!strings.Contains(err.Error(), "boom") {
-		t.Fatalf("configureHubClient(probe error) error = %v, want credentials message with probe error", err)
+	// The hub problem comes first: credentials do not help while the hub is
+	// down or the URL is wrong.
+	if !strings.HasPrefix(err.Error(), "could not read hub information from "+ts.URL) ||
+		!strings.Contains(err.Error(), "boom") ||
+		!strings.Contains(err.Error(), "KFLEET_HUB_USERNAME and KFLEET_HUB_PASSWORD are required") {
+		t.Fatalf("configureHubClient(probe error) error = %v, want the hub error first, then the credentials hint", err)
 	}
 }
 

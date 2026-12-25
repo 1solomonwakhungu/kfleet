@@ -95,9 +95,10 @@ current password; non-admins are rejected with `403`. The new password must be
 
 Changing or resetting a password invalidates **all** sessions for the target
 account, including the session used for a self-change, so the user signs in
-again with the new password. This also covers a lost bootstrap-admin password:
-another admin can reset it, or the account can be reached by resetting through
-the API, without editing the SQLite database. Every change is recorded in the
+again with the new password. If an admin loses their password, another admin can
+reset it. Create a second admin account early: a hub whose only admin password
+is lost has no reset path, because changing the bootstrap variables does not
+change an existing account. Every change is recorded in the
 audit log as `user.password_update`; passwords themselves never appear in audit
 records. The admin UI exposes resets on the Users page and displays the new
 password exactly once, mirroring registration-token rotation.
