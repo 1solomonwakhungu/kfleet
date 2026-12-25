@@ -200,7 +200,9 @@ helm upgrade --install kfleet-hub \
   --set persistence.size=1Gi
 ```
 
-Expose the hub via Ingress, `LoadBalancer`, or `kubectl port-forward`.
+Run this block once. It creates new secrets each time, while the hub keeps the first admin password. To change a setting later, run `helm upgrade` with `--reset-then-reuse-values` and only that setting.
+
+Expose the hub via Ingress, `LoadBalancer`, or `kubectl port-forward`. An agent in the hub's own cluster can use `http://kfleet-hub.kfleet-system.svc:8080` as `hub.url`.
 
 ### 2. Install the agent in each cluster you want to observe
 
@@ -221,7 +223,8 @@ Sign in to the hub UI as the bootstrap admin and approve the pending agent on th
 ### Production notes
 
 - `hub.url`, `hub.token`, and `cluster.name` are required; the agent fails fast naming any missing variable.
-- For GitOps / External Secrets, pass existing Kubernetes Secrets with `registration.existingSecret` + `auth.existingSecret` (hub) and `hub.existingSecret` (agent).
+- For GitOps / External Secrets, pass existing Kubernetes Secrets with `registration.existingSecret` + `auth.bootstrapAdmin.existingSecret` (hub) and `hub.existingSecret` (agent).
+- `helm uninstall` of the hub deletes its database. See [uninstalling](docs/operations.md#uninstalling) to keep it.
 - For private or internal CAs, pass a PEM bundle via `hub.caBundle` (agent).
 - Default resource requests: **100m CPU / 128Mi RAM** (hub) and **50m CPU / 64Mi RAM** (agent).
 - See the [operations runbook](docs/operations.md) for all environment variables, probes, backups, and upgrades, and [authentication & authorization](docs/authentication.md) for roles, sessions, audit logs, and token rotation.

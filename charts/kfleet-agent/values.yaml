@@ -23,10 +23,13 @@ hub:
   existingSecretKey: "hub-token"
 
 tenant:
+  # The hub shows clusters of another tenant only to requests with a matching
+  # X-Kfleet-Tenant-ID header. Keep the default unless a proxy sets that header.
   id: default
 
 cluster:
   name: ""
+  # Values must be strings, so quote numbers and true/false: tier: "1".
   labels: {}
 
 reportInterval: 30s

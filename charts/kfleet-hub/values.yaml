@@ -22,6 +22,9 @@ persistence:
   # audit log) under mountPath, so every pod restart loses ALL data and there
   # is nothing to recover. Disable persistence only for throwaway demo or
   # ephemeral CI environments.
+  #
+  # "helm uninstall" also deletes the PVC and with it the database. To keep it,
+  # add the annotation helm.sh/resource-policy: keep below.
   size: 1Gi
   mountPath: /data
   storageClass: ""

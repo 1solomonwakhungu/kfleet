@@ -20,6 +20,29 @@ func TestLoadReadsRegistrationToken(t *testing.T) {
 	}
 }
 
+// A Secret made from a file usually ends with a line break. The agent ignores
+// it, so the hub has to as well.
+func TestLoadIgnoresLineBreaksAfterCredentials(t *testing.T) {
+	t.Setenv("KFLEET_REGISTRATION_TOKEN", "bootstrap-token\n")
+	t.Setenv("KFLEET_BOOTSTRAP_ADMIN_USERNAME", "admin\n")
+	t.Setenv("KFLEET_BOOTSTRAP_ADMIN_EMAIL", "admin@example.com\r\n")
+	t.Setenv("KFLEET_BOOTSTRAP_ADMIN_PASSWORD", " a password with spaces \n")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	for _, value := range []struct{ got, want string }{
+		{cfg.RegistrationToken, "bootstrap-token"},
+		{cfg.BootstrapAdminUsername, "admin"},
+		{cfg.BootstrapAdminEmail, "admin@example.com"},
+		{cfg.BootstrapAdminPassword, " a password with spaces "},
+	} {
+		if value.got != value.want {
+			t.Errorf("got %q, want %q", value.got, value.want)
+		}
+	}
+}
+
 func TestLoadReadsEventRetention(t *testing.T) {
 	t.Setenv("KFLEET_EVENT_RETENTION", "720h")
 	cfg, err := Load()

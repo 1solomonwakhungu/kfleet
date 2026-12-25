@@ -111,7 +111,7 @@ func run(
 		if registration.Approved {
 			logger.Info("agent registered", "cluster_id", registration.ClusterID)
 		} else {
-			logger.Info("pending approval", "cluster_id", registration.ClusterID)
+			logger.Info("pending approval", "cluster_id", registration.ClusterID, "tenant_id", cfg.TenantID)
 		}
 
 		reportCfg := *cfg

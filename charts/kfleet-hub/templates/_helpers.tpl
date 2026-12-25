@@ -52,6 +52,20 @@ Called once from deployment.yaml so every rendering path hits it exactly once.
 {{- if gt (int .Values.replicaCount) 1 -}}
 {{- fail "kfleet-hub: the hub uses SQLite and must run as a single replica (set replicaCount to 1)" -}}
 {{- end -}}
+{{- if hasKey .Values.auth "existingSecret" -}}
+{{- fail "kfleet-hub: auth.existingSecret does not exist, so the hub would have no administrator. Use auth.bootstrapAdmin.existingSecret. If an earlier release stored the wrong value, upgrade with --reset-then-reuse-values --set auth.existingSecret=null." -}}
+{{- end -}}
+{{- $switches := dict
+  "auth.sessionCookieInsecure" .Values.auth.sessionCookieInsecure
+  "ingress.enabled" .Values.ingress.enabled
+  "ingress.tls.enabled" (dig "enabled" false (.Values.ingress.tls | default dict))
+  "persistence.enabled" .Values.persistence.enabled
+  "serviceAccount.create" .Values.serviceAccount.create -}}
+{{- range $name, $value := $switches -}}
+{{- if and (kindIs "string" $value) (not (has $value (list "" "true"))) -}}
+{{- fail (printf "kfleet-hub: %s must be true or false without quotes; the text %q would switch it on." $name $value) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{/*
