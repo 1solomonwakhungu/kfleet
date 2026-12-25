@@ -225,6 +225,7 @@ func TestQuickstartRefusesAPortInUse(t *testing.T) {
 		m := &machine{}
 		a, _, _ := newTestApp(t, m)
 		a.portInUse = portInUse
+		a.http = &http.Client{Timeout: 10 * time.Millisecond}
 		err = a.run(context.Background(), quickstartArgs(1, port))
 		if err == nil || !strings.Contains(err.Error(), "--port") {
 			t.Errorf("%s: error = %v, want it to mention --port", address, err)
