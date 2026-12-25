@@ -13,9 +13,9 @@ Every evaluation produces one of four states:
 | `pass` | The reported evidence satisfies the policy. |
 | `fail` | The reported evidence explicitly differs from the expected policy or fleet baseline. |
 | `unknown` | Required evidence is missing, or a workload has no peer for a drift comparison. |
-| `stale` | The hub has not heard from the agent for three configured heartbeat intervals. |
+| `stale` | The cluster snapshot is older than three configured heartbeat intervals. |
 
-`unknown` and `stale` are intentionally distinct. Missing evidence cannot be treated as compliance, and old evidence cannot represent current state.
+`unknown` and `stale` are intentionally distinct. Missing evidence cannot be treated as compliance, and old evidence cannot represent current state. The hub measures the age of a snapshot by the last contact with the agent, so a cluster whose agent sends heartbeats while its snapshots are refused, for example because they are over 4 MiB, does not become `stale`.
 
 ## Built-in policies
 
