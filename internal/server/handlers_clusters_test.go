@@ -243,6 +243,11 @@ func TestClusterSnapshotPersistsResourceEndpoints(t *testing.T) {
 	assertResourceList(t, server, "/api/v1/clusters/"+registration.ClusterID+"/deployments?namespace=apps", []types.Deployment{}, 1)
 	assertResourceList(t, server, "/api/v1/clusters/"+registration.ClusterID+"/events", []types.Event{}, 2)
 	assertResourceList(t, server, "/api/v1/clusters/"+registration.ClusterID+"/events?namespace=apps", []types.Event{}, 1)
+	var events []types.Event
+	decodeResponse(t, request(t, server, http.MethodGet, "/api/v1/clusters/"+registration.ClusterID+"/events?namespace=apps", ""), &events)
+	if events[0].InvolvedObject != "Pod/api" {
+		t.Errorf("event object = %q, want Pod/api", events[0].InvolvedObject)
+	}
 
 	namespacesResponse := request(t, server, http.MethodGet, "/api/v1/clusters/"+registration.ClusterID+"/namespaces", "")
 	var namespaces []string

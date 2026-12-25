@@ -123,7 +123,7 @@ lifecycle.
 | `GET` | `/api/v1/clusters/{id}/services` | Session | — | `200` service array | Latest snapshot services; optional `?namespace=`. |
 | `GET` | `/api/v1/clusters/{id}/deployments` | Session | — | `200` deployment array | Latest snapshot deployments; optional `?namespace=`. |
 | `GET` | `/api/v1/clusters/{id}/namespaces` | Session | — | `200` namespace array | Latest snapshot namespaces. |
-| `GET` | `/api/v1/clusters/{id}/events` | Session | — | `200` event array | Kubernetes events from the latest snapshot; optional `?namespace=`. |
+| `GET` | `/api/v1/clusters/{id}/events` | Session | — | `200` event array | Kubernetes events from the latest snapshot; optional `?namespace=`. The agent sends at most 100, warnings before other events. `involvedObject` names the object, such as `Pod/api-1`. |
 
 ## Agent endpoints
 
@@ -168,7 +168,7 @@ duplicating; a first-time finding returns `201`.
 | `GET` | `/api/v1/alerts?status=&limit=` | Session | — | `200` `{alerts:[...]}` | Alert history. `status` is `firing`, `acknowledged`, or `resolved`; `limit` is 1–500, default 100. |
 | `POST` | `/api/v1/alerts/{id}/acknowledge` | Operator or higher | `{acknowledgedBy}` (optional) | `200` alert | Acknowledge a firing alert; the acting username is recorded as the acknowledger. `409` when it is not firing; `404` when unknown. |
 | `GET` | `/api/v1/alert-rules` | Session | — | `200` `{rules:[...]}` | List health alert rules. |
-| `PUT` | `/api/v1/alert-rules/{id}` | Admin | `{name, health, severity, cooldownSeconds, enabled}` | `200` saved rule | Create or replace a rule. `health` is `degraded` or `unreachable`; `severity` is `warning` or `critical`; `cooldownSeconds` is 0–2592000. Unknown fields return `400`. |
+| `PUT` | `/api/v1/alert-rules/{id}` | Admin | `{name, health, severity, cooldownSeconds, enabled}` | `200` saved rule | Create or replace a rule. `health` is `degraded` or `unreachable`; `severity` is `warning` or `critical`; `cooldownSeconds` is 0–2592000. Every field is required, and unknown fields return `400`. |
 
 Lifecycle, deduplication, and signed webhook delivery are documented in
 [Fleet health alerts](alerts.md).

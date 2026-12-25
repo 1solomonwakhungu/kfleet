@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -45,7 +47,36 @@ type clientsetOpener struct {
 }
 
 func (o clientsetOpener) OpenPodLogs(ctx context.Context, namespace, pod string, options *corev1.PodLogOptions) (io.ReadCloser, error) {
+	if options.Container == "" {
+		options = options.DeepCopy()
+		options.Container = o.defaultContainer(ctx, namespace, pod)
+	}
 	return o.client.CoreV1().Pods(namespace).GetLogs(pod, options).Stream(ctx)
+}
+
+// defaultContainer returns the container that kubectl reads by default, because
+// Kubernetes refuses a request without one for a pod that has several. It
+// lists, since the agent has no permission to get a pod. When the lookup fails
+// it returns "" and leaves the answer to the log request.
+func (o clientsetOpener) defaultContainer(ctx context.Context, namespace, pod string) string {
+	pods, err := o.client.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
+		FieldSelector: fields.OneTermEqualSelector("metadata.name", pod).String(),
+	})
+	if err != nil {
+		return ""
+	}
+	for _, candidate := range pods.Items {
+		if candidate.Name != pod {
+			continue
+		}
+		if name := candidate.Annotations["kubectl.kubernetes.io/default-container"]; name != "" {
+			return name
+		}
+		if len(candidate.Spec.Containers) > 0 {
+			return candidate.Spec.Containers[0].Name
+		}
+	}
+	return ""
 }
 
 // Streamer reads pod logs line by line.

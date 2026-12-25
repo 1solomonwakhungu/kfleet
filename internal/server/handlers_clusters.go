@@ -409,13 +409,14 @@ func normalizeSnapshot(clusterID string, request api.ClusterSnapshotRequest) typ
 	}
 	for _, event := range request.Events {
 		snapshot.Events = append(snapshot.Events, types.Event{
-			ClusterID:     clusterID,
-			Namespace:     event.Namespace,
-			Reason:        event.Reason,
-			Message:       event.Message,
-			Type:          event.Type,
-			Count:         event.Count,
-			LastTimestamp: event.LastTimestamp,
+			ClusterID:      clusterID,
+			Namespace:      event.Namespace,
+			Reason:         event.Reason,
+			Message:        event.Message,
+			Type:           event.Type,
+			InvolvedObject: event.InvolvedObject,
+			Count:          event.Count,
+			LastTimestamp:  event.LastTimestamp,
 		})
 	}
 	return snapshot

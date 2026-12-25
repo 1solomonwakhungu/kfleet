@@ -123,6 +123,28 @@ func TestAlertHistoryAndAcknowledgementLifecycle(t *testing.T) {
 	}
 }
 
+// Leaving out enabled switched a rule off, and the answer was a plain 200.
+func TestAlertRuleNeedsEveryField(t *testing.T) {
+	server := newTestHTTPServer(t)
+	for _, body := range []string{
+		`{"name":"Unreachable","health":"unreachable","severity":"critical","cooldownSeconds":900}`,
+		`{"name":"Unreachable","health":"unreachable","severity":"critical","enabled":true}`,
+	} {
+		response := request(t, server, http.MethodPut, "/api/v1/alert-rules/fleet-health-unreachable", body)
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusBadRequest {
+			t.Errorf("PUT %s = %d, want %d", body, response.StatusCode, http.StatusBadRequest)
+		}
+	}
+	var rules alertRuleListResponse
+	decodeResponse(t, request(t, server, http.MethodGet, "/api/v1/alert-rules", ""), &rules)
+	for _, rule := range rules.Rules {
+		if !rule.Enabled || rule.CooldownSeconds == 0 {
+			t.Errorf("rule changed by a refused update: %#v", rule)
+		}
+	}
+}
+
 func TestAlertRuleEndpoints(t *testing.T) {
 	server := newTestHTTPServer(t)
 	list := request(t, server, http.MethodGet, "/api/v1/alert-rules", "")

@@ -13,7 +13,7 @@ Rules are persisted in SQLite. They can be listed with `GET /api/v1/alert-rules`
 
 An enabled matching rule creates one durable alert with a dedupe key composed from the rule, cluster, and health state. Another observation with the same key inside the rule cooldown does not create a duplicate. The cooldown check and insert run in one SQLite transaction.
 
-When the cluster moves to a different health state, previously firing or acknowledged alerts for that cluster are marked resolved. Acknowledgement does not stop webhook delivery. Operator state and delivery state are independent so the history shows both what operators did and what the notification transport did.
+When the cluster moves to a different health state, previously firing or acknowledged alerts for that cluster are marked resolved. Acknowledgement does not stop webhook delivery. No webhook is sent when an alert resolves, and a delivery that is still being retried goes out even if the alert has resolved by then. Operator state and delivery state are independent so the history shows both what operators did and what the notification transport did.
 
 Alert operator states:
 

@@ -30,7 +30,7 @@ context or the request returns `404`.
 
 | Parameter | Default | Notes |
 | --- | --- | --- |
-| `container` | first container | Passed through to the Kubernetes log request |
+| `container` | default container | The pod's `kubectl.kubernetes.io/default-container`, otherwise its first container |
 | `follow` | `true` | `false` replays the backlog and ends the stream |
 | `tailLines` | `200` | Clamped to 1–5000 |
 
