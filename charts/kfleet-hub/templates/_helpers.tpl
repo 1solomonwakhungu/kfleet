@@ -55,6 +55,17 @@ Called once from deployment.yaml so every rendering path hits it exactly once.
 {{- if hasKey .Values.auth "existingSecret" -}}
 {{- fail "kfleet-hub: auth.existingSecret does not exist, so the hub would have no administrator. Use auth.bootstrapAdmin.existingSecret." -}}
 {{- end -}}
+{{- $switches := dict
+  "auth.sessionCookieInsecure" .Values.auth.sessionCookieInsecure
+  "ingress.enabled" .Values.ingress.enabled
+  "ingress.tls.enabled" .Values.ingress.tls.enabled
+  "persistence.enabled" .Values.persistence.enabled
+  "serviceAccount.create" .Values.serviceAccount.create -}}
+{{- range $name, $value := $switches -}}
+{{- if and (kindIs "string" $value) (not (has $value (list "" "true"))) -}}
+{{- fail (printf "kfleet-hub: %s must be true or false without quotes; the text %q would switch it on." $name $value) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

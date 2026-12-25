@@ -11,9 +11,10 @@ The kfleet agent for {{ .Values.cluster.name | quote }} has been installed.
     kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "kfleet-agent.fullname" . }}
 {{- if .Release.IsUpgrade }}
 
-A new hub.token or hub.caBundle takes effect when the pod restarts. An agent that
-the hub already knows is refused after a restart until you remove its cluster in
-the hub:
+A new hub.token or hub.caBundle takes effect when the pod restarts. The hub
+refuses a restarted agent (409) as long as its cluster is registered. Stop the
+agent, remove its cluster in the hub, then start it and approve it again:
 
-    kubectl -n {{ .Release.Namespace }} rollout restart deploy/{{ include "kfleet-agent.fullname" . }}
+    kubectl -n {{ .Release.Namespace }} scale deploy/{{ include "kfleet-agent.fullname" . }} --replicas=0
+    kubectl -n {{ .Release.Namespace }} scale deploy/{{ include "kfleet-agent.fullname" . }} --replicas=1
 {{- end }}

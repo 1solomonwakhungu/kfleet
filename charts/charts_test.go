@@ -70,3 +70,53 @@ func TestHubNotesGiveTheAgentAReachableAddress(t *testing.T) {
 		t.Errorf("notes with an ingress do not use its address:\n%s", notes)
 	}
 }
+
+func TestChartsRefuseTextWhereASwitchIsExpected(t *testing.T) {
+	charts := map[string]struct {
+		required string
+		switches []string
+	}{
+		"kfleet-hub": {
+			required: "registration.token=t",
+			switches: []string{"auth.sessionCookieInsecure", "ingress.enabled", "ingress.tls.enabled", "persistence.enabled", "serviceAccount.create"},
+		},
+		"kfleet-agent": {
+			required: "hub.url=https://hub.example.com,hub.token=t,cluster.name=c",
+			switches: []string{"rbac.create", "serviceAccount.create"},
+		},
+	}
+	for chart, test := range charts {
+		for _, name := range test.switches {
+			args := []string{"template", chart, chart, "--set", test.required}
+			output, err := helm(t, append(args, "--set-string", name+"=false")...)
+			if err == nil || !strings.Contains(output, name) {
+				t.Errorf("%s: %s=\"false\" switches it on without an error", chart, name)
+			}
+			if output, err := helm(t, append(args, "--set-string", name+"=true")...); err != nil {
+				t.Errorf("%s: %s=\"true\": %s", chart, name, output)
+			}
+			if output, err := helm(t, append(args, "--set", name+"=false")...); err != nil {
+				t.Errorf("%s: %s=false: %s", chart, name, output)
+			}
+		}
+	}
+}
+
+// Kubernetes keeps a key that disappears from stringData, so credentials that
+// were moved to an existing Secret would stay in the old one.
+func TestHubSecretClearsCredentialsThatMoved(t *testing.T) {
+	args := []string{"template", "kfleet-hub", "kfleet-hub", "--show-only", "templates/secret.yaml", "--set"}
+	output, err := helm(t, append(args, "registration.existingSecret=mine,auth.bootstrapAdmin.existingSecret=mine")...)
+	if err != nil {
+		t.Fatal(output)
+	}
+	for _, key := range []string{"registration-token", "alert-webhook-url", "bootstrap-admin-username", "bootstrap-admin-email", "bootstrap-admin-password"} {
+		if !strings.Contains(output, "\n  "+key+": \"\"\n") {
+			t.Errorf("an earlier %s stays in the Secret:\n%s", key, output)
+		}
+	}
+	output, err = helm(t, append(args, "registration.token=inline-token,auth.bootstrapAdmin.password=inline-password")...)
+	if err != nil || !strings.Contains(output, `registration-token: "inline-token"`) || !strings.Contains(output, `bootstrap-admin-password: "inline-password"`) {
+		t.Errorf("the Secret does not hold the values that were set:\n%s", output)
+	}
+}

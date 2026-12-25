@@ -1,3 +1,9 @@
+{{- $switches := dict "rbac.create" .Values.rbac.create "serviceAccount.create" .Values.serviceAccount.create -}}
+{{- range $name, $value := $switches -}}
+{{- if and (kindIs "string" $value) (not (has $value (list "" "true"))) -}}
+{{- fail (printf "kfleet-agent: %s must be true or false without quotes; the text %q would switch it on." $name $value) -}}
+{{- end -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
