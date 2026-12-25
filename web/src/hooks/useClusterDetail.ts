@@ -68,18 +68,19 @@ export function useClusterDetail(clusterId: string | undefined) {
         setStatusError(null);
         setStatusNotFound(false);
       }
+      let refreshError: string | null = null;
 
       try {
         const status = await api.getClusterStatus(clusterId, signal);
         if (signal.aborted) return;
         setCluster(status.cluster);
         setNodes(status.nodes);
-        setStatusError(null);
         setStatusNotFound(false);
       } catch (err) {
         if (signal.aborted) return;
         if (!isAbortError(err)) {
-          setStatusError(errorMessage(err));
+          refreshError = errorMessage(err);
+          setStatusError(refreshError);
           const notFound = err instanceof ApiError && err.status === 404;
           setStatusNotFound(notFound);
           if (notFound) {
@@ -106,7 +107,11 @@ export function useClusterDetail(clusterId: string | undefined) {
         } catch (err) {
           if (signal.aborted) return;
           const error = isAbortError(err) ? null : errorMessage(err);
-          set((current) => ({ data: background ? current.data : fallback, loading: false, error }));
+          // A failed refresh keeps the table and is reported above it.
+          if (background) refreshError ??= error;
+          set((current) =>
+            background && !current.error ? current : { data: fallback, loading: false, error },
+          );
         }
       }
 
@@ -118,6 +123,7 @@ export function useClusterDetail(clusterId: string | undefined) {
       ]);
 
       if (signal.aborted) return;
+      setStatusError(refreshError);
       try {
         const ns = await api.getNamespaces(clusterId, signal);
         if (!signal.aborted) setNamespaces(ns);

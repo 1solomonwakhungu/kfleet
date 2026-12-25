@@ -210,6 +210,25 @@ describe('usePodLogs', () => {
     expect(result.current.lines).toEqual(['alpha', 'bravo']);
   });
 
+  it.each(['retry', 'reconnect'])('keeps the lines of a pod that is gone after a %s', (trigger) => {
+    const eventSource = installFakeEventSource();
+    const { result } = renderHook(() => usePodLogs(options));
+    act(() => {
+      eventSource.instances[0].emitOpen();
+      eventSource.instances[0].emitMessage('panic: out of memory');
+      if (trigger === 'reconnect') eventSource.instances[0].emitTransientError();
+    });
+    if (trigger === 'retry') act(() => result.current.retry());
+
+    const source = eventSource.instances.at(-1)!;
+    act(() => {
+      source.emitOpen();
+      source.emit('stream-error', JSON.stringify({ message: 'pods "web-1" not found' }));
+    });
+    expect(result.current.status).toBe('unavailable');
+    expect(result.current.lines).toEqual(['panic: out of memory']);
+  });
+
   it('opens a new stream when the caller retries', async () => {
     const eventSource = installFakeEventSource();
     vi.stubGlobal(

@@ -253,6 +253,22 @@ describe('useClusterDetail', () => {
       expect(result.current.statusError).toBeNull();
     });
 
+    it('keeps the resource tables when a refresh fails, and says so', async () => {
+      vi.mocked(api.getPods).mockResolvedValue([crashing]);
+      const { result } = renderDetailHook();
+      await settle();
+
+      vi.mocked(api.getPods).mockRejectedValue(new Error('network unavailable'));
+      await nextRefresh();
+      expect(result.current.pods).toEqual({ data: [crashing], loading: false, error: null });
+      expect(result.current.statusError).toBe('network unavailable');
+
+      vi.mocked(api.getPods).mockResolvedValue([]);
+      await nextRefresh();
+      expect(result.current.pods).toEqual({ data: [], loading: false, error: null });
+      expect(result.current.statusError).toBeNull();
+    });
+
     it('drops a cluster that was removed from the hub', async () => {
       const { result } = renderDetailHook();
       await settle();
