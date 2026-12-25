@@ -1,0 +1,19 @@
+The kfleet agent for {{ .Values.cluster.name | quote }} has been installed.
+
+1. Approve it on the Agents page of the hub, {{ .Values.hub.url }}.
+{{- if ne (toString .Values.tenant.id) "default" }}
+   The hub lists it only for requests of the tenant {{ .Values.tenant.id | quote }}, which
+   carry the header X-Kfleet-Tenant-ID.
+{{- end }}
+
+2. If it does not appear there, the agent log says why:
+
+    kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "kfleet-agent.fullname" . }}
+{{- if .Release.IsUpgrade }}
+
+A new hub.token or hub.caBundle takes effect when the pod restarts. An agent that
+the hub already knows is refused after a restart until you remove its cluster in
+the hub:
+
+    kubectl -n {{ .Release.Namespace }} rollout restart deploy/{{ include "kfleet-agent.fullname" . }}
+{{- end }}
