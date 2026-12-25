@@ -1020,7 +1020,7 @@ export const siteCopy: SiteCopy = {
           {
             label: 'Create three kind clusters and start the stack',
             command: 'kfleet quickstart',
-            note: 'Prints your local hub URL and generated admin credentials. Run kfleet cleanup to tear everything down.',
+            note: 'Prints your local hub URL and generated admin credentials. Run kfleet cleanup to remove what it created.',
           },
           {
             label: 'Start the read-only stdio MCP server',
