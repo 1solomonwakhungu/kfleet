@@ -97,6 +97,10 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 		Labels:       request.Labels,
 	}
 	if err := s.store.CreateCluster(r.Context(), cluster); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			api.WriteError(w, http.StatusConflict, "a cluster with this name is already registered")
+			return
+		}
 		s.logger.Error("failed to register cluster", "error", err)
 		api.WriteError(w, http.StatusInternalServerError, "failed to register cluster")
 		return

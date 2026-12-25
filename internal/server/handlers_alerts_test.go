@@ -163,3 +163,61 @@ func TestAlertRuleEndpoints(t *testing.T) {
 		t.Fatalf("invalid rule status = %d, want %d", invalid.StatusCode, http.StatusBadRequest)
 	}
 }
+
+// Nothing else can resolve an alert once its cluster is gone, so it would
+// fire forever.
+func TestDeletingAClusterResolvesItsAlerts(t *testing.T) {
+	server := newTestHTTPServer(t)
+	st := serverStoreForTest(t, server)
+	now := time.Now().UTC()
+	for _, id := range []string{"removed", "kept"} {
+		if err := st.CreateCluster(context.Background(), types.Cluster{ID: id, Name: id, RegisteredAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.CreateAlertIfDue(context.Background(), types.Alert{
+			ID: "alert-" + id, RuleID: "fleet-health-degraded", RuleName: "Cluster health degraded",
+			ClusterID: id, ClusterName: id, DedupeKey: id, Health: types.HealthDegraded,
+			Severity: types.AlertSeverityWarning, Summary: id + " is degraded", Status: types.AlertStatusFiring,
+			TriggeredAt: now, UpdatedAt: now, DeliveryStatus: types.AlertDeliveryDisabled,
+		}, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	response := requestWithSession(t, server, http.MethodDelete, "/api/v1/clusters/removed", defaultSessionFor(server), "")
+	_ = response.Body.Close()
+
+	for id, want := range map[string]types.AlertStatus{"alert-removed": types.AlertStatusResolved, "alert-kept": types.AlertStatusFiring} {
+		alert, err := st.GetAlert(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if alert.Status != want {
+			t.Errorf("%s is %s, want %s", id, alert.Status, want)
+		}
+	}
+}
+
+func TestAcknowledgeAlertBodyIsOptional(t *testing.T) {
+	server := newTestHTTPServer(t)
+	st := serverStoreForTest(t, server)
+	now := time.Now().UTC()
+	if _, err := st.CreateAlertIfDue(context.Background(), types.Alert{
+		ID: "alert", RuleID: "fleet-health-degraded", RuleName: "Cluster health degraded",
+		ClusterID: "cluster", ClusterName: "cluster", DedupeKey: "cluster", Health: types.HealthDegraded,
+		Severity: types.AlertSeverityWarning, Summary: "degraded", Status: types.AlertStatusFiring,
+		TriggeredAt: now, UpdatedAt: now, DeliveryStatus: types.AlertDeliveryDisabled,
+	}, 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		body string
+		want int
+	}{{"{", http.StatusBadRequest}, {"", http.StatusOK}} {
+		response := requestWithSession(t, server, http.MethodPost, "/api/v1/alerts/alert/acknowledge", defaultSessionFor(server), step.body)
+		_ = response.Body.Close()
+		if response.StatusCode != step.want {
+			t.Errorf("acknowledge with body %q status = %d, want %d", step.body, response.StatusCode, step.want)
+		}
+	}
+}

@@ -410,3 +410,14 @@ func decodeResponse(t *testing.T, response *http.Response, target any) {
 		t.Fatalf("decode response error = %v", err)
 	}
 }
+
+func TestRegisteringANameTwiceReturnsConflict(t *testing.T) {
+	server := newTestHTTPServer(t)
+	for attempt, want := range []int{http.StatusCreated, http.StatusConflict} {
+		response := requestWithSession(t, server, http.MethodPost, "/api/v1/clusters/register", defaultSessionFor(server), `{"name":"prod"}`)
+		_ = response.Body.Close()
+		if response.StatusCode != want {
+			t.Errorf("registration %d status = %d, want %d", attempt+1, response.StatusCode, want)
+		}
+	}
+}

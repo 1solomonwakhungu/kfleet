@@ -86,8 +86,8 @@ export function RemoveClusterCard({ clusterId, clusterName }: RemoveClusterCardP
         onConfirm={() => void remove()}
       >
         <p>
-          This permanently removes {clusterName} and everything the hub stores about it: node and pod snapshots, alert
-          history, operational timeline, and the agent token.
+          This permanently removes {clusterName}, its node and pod snapshots, and its agent token. Its alerts and
+          timeline stay in the history.
         </p>
         <p>This cannot be undone.</p>
       </ConfirmDialog>

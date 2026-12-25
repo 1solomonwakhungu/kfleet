@@ -12,7 +12,7 @@ Every evaluation produces one of four states:
 | --- | --- |
 | `pass` | The reported evidence satisfies the policy. |
 | `fail` | The reported evidence explicitly differs from the expected policy or fleet baseline. |
-| `unknown` | Required evidence is missing, or a workload has no peer for a drift comparison. |
+| `unknown` | Required evidence is missing, the cluster has never reported, or a workload has no peer for a drift comparison. |
 | `stale` | The cluster snapshot is older than three configured heartbeat intervals. |
 
 `unknown` and `stale` are intentionally distinct. Missing evidence cannot be treated as compliance, and old evidence cannot represent current state.
@@ -66,9 +66,11 @@ The header is an isolation context, not authentication by itself. At a multi-ten
 Example:
 
 ```bash
-curl -H 'X-Kfleet-Tenant-ID: platform-a' \
+curl -b cookies.txt -H 'X-Kfleet-Tenant-ID: platform-a' \
   'http://localhost:8080/api/v1/policies/results?status=fail'
 ```
+
+`cookies.txt` holds the session from `curl -c cookies.txt` against `POST /api/v1/auth/login`.
 
 ## Snapshot compatibility
 

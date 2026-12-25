@@ -8,9 +8,12 @@ methods and `server.New`), so it matches the code on `main`.
   `/ws/clusters` sit outside it.
 - All request and response bodies are JSON (`application/json`) except where
   noted: the two streaming endpoints are WebSocket and Server-Sent Events.
-- Every `/api/v1` route validates the `X-Kfleet-Tenant-ID` header for tenant
-  scoping (see [Policy and configuration drift](policy-drift.md#tenant-isolation)).
+  Agent deregistration and policy findings answer with an empty body.
+- Cluster, agent, alert, policy, and timeline routes are scoped by the
+  `X-Kfleet-Tenant-ID` header (see [Policy and configuration drift](policy-drift.md#tenant-isolation)).
   A missing header means the `default` tenant. Invalid values return `400`.
+  Users, the audit log, alert rules, and the registration token belong to the
+  whole hub and ignore the header.
 - Agent-facing routes authenticate with bearer tokens, never user sessions.
 - The hub stamps every response with an `X-Request-ID` header: an incoming
   well-formed header (128 bytes max) is honored, otherwise a UUID is
@@ -116,7 +119,7 @@ lifecycle.
 | --- | --- | --- | --- | --- | --- |
 | `GET` | `/api/v1/clusters` | Session | — | `200` `{clusters:[...]}` | List clusters in the tenant. |
 | `GET` | `/api/v1/clusters/{id}` | Session | — | `200` cluster | One cluster by ID; `404` when unknown or outside the tenant. |
-| `POST` | `/api/v1/clusters/register` | Operator or higher | `{name, labels}` | `201` `{clusterId, token}` | Operator-driven registration; the agent token is approved immediately and shown once. |
+| `POST` | `/api/v1/clusters/register` | Operator or higher | `{name, labels}` | `201` `{clusterId, token}` | Operator-driven registration; the agent token is approved immediately and shown once. `409` when the name is already registered. |
 | `DELETE` | `/api/v1/clusters/{id}` | Operator or higher | — | `204` | Remove a cluster and its inventory. |
 | `GET` | `/api/v1/clusters/{id}/status` | Session | — | `200` `{cluster, nodes}` | Cluster summary with node list. |
 | `GET` | `/api/v1/clusters/{id}/pods` | Session | — | `200` pod array | Latest snapshot pods; optional `?namespace=`. |
@@ -138,7 +141,7 @@ user sessions.
 | `POST` | `/api/v1/agents/heartbeat` | Agent bearer | `{clusterId, nodeCount, podCount, healthyNodes, version}` | `200` cluster | Legacy count-based heartbeat; updates health and snapshot counters. `403` while pending approval. |
 | `POST` | `/api/v1/agents/{id}/heartbeat` | Agent bearer | — | `200` `{clusterId, approved}` | Liveness heartbeat; also how a pending agent learns it was approved. |
 | `POST` | `/api/v1/agents/{id}/deregister` | Agent bearer | — | `200` | Mark the cluster unreachable on agent shutdown. |
-| `POST` | `/api/v1/clusters/{id}/status` | Agent bearer | Full snapshot (nodes, pods, services, deployments, namespaces, events, versions) | `200` cluster | Snapshot ingestion. Bodies over 4 MiB return `413`; malformed JSON returns `400`. |
+| `POST` | `/api/v1/clusters/{id}/status` | Agent bearer | Full snapshot (nodes, pods, services, deployments, namespaces, events, versions) | `200` cluster | Snapshot ingestion; fields the hub does not know are ignored, so use the names in `ClusterSnapshotRequest` in [`pkg/api/api.go`](../pkg/api/api.go). Bodies over 4 MiB return `413`; malformed JSON returns `400`. |
 
 ## Timeline and policy findings
 
