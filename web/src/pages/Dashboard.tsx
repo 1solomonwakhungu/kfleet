@@ -125,7 +125,7 @@ export function Dashboard() {
             failingPolicies={failingPolicies}
           />
 
-          <FleetSummary clusters={clusters} />
+          {!(error && clusters.length === 0) && <FleetSummary clusters={clusters} />}
 
           {error && clusters.length > 0 && (
             <Flash variant="danger" className={styles.flash}>

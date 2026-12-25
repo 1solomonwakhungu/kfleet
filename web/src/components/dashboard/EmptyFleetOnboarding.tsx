@@ -53,6 +53,7 @@ export function EmptyFleetOnboarding({ onRefresh }: EmptyFleetOnboardingProps) {
   const canManageAgents = user?.role === 'admin' || user?.role === 'operator'
   const [mode, setMode] = useState<SnippetMode>('quickstart')
   const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
   const timerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -67,10 +68,12 @@ export function EmptyFleetOnboarding({ onRefresh }: EmptyFleetOnboardingProps) {
     try {
       await navigator.clipboard.writeText(activeSnippet.command)
       setCopied(true)
+      setCopyFailed(false)
       if (timerRef.current !== null) window.clearTimeout(timerRef.current)
       timerRef.current = window.setTimeout(() => setCopied(false), 2500)
     } catch {
       setCopied(false)
+      setCopyFailed(true)
     }
   }, [activeSnippet.command])
 
@@ -149,7 +152,7 @@ export function EmptyFleetOnboarding({ onRefresh }: EmptyFleetOnboardingProps) {
 
           <div className={styles.codeActions}>
             <Button variant="primary" leadingVisual={copied ? CheckIcon : CopyIcon} onClick={() => void copyCommand()}>
-              {copied ? 'Copied command' : 'Copy command'}
+              {copied ? 'Copied command' : copyFailed ? 'Copy failed' : 'Copy command'}
             </Button>
             <Button leadingVisual={SyncIcon} onClick={onRefresh}>
               Check again
