@@ -147,15 +147,20 @@ and retention procedures.
 SQLite keeps recent writes in a `-wal` sidecar file, so copying a live
 `kfleet.db` can capture a torn snapshot. The distroless hub image has no
 shell or `sqlite3`, so run SQLite's consistent-snapshot commands
-(`.backup` or `VACUUM INTO`) from a one-off pod that mounts the PVC:
+(`.backup` or `VACUUM INTO`) from a one-off pod that mounts the PVC. These
+commands assume a chart release named `kfleet-hub`:
 
 ```bash
 kubectl -n kfleet-system scale deploy/kfleet-hub --replicas=0
+kubectl -n kfleet-system wait --for=delete pod -l app.kubernetes.io/name=kfleet-hub --timeout=60s
 kubectl -n kfleet-system run kfleet-db-backup --rm -it --restart=Never \
   --image=alpine:3.20 \
-  --overrides '{"spec":{"containers":[{"name":"kfleet-db-backup","command":["sh","-ec","apk add --no-cache sqlite >/dev/null && sqlite3 /data/kfleet.db \".backup /data/kfleet.db.bak\""],"volumeMounts":[{"name":"data","mountPath":"/data"}]}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"kfleet-hub"}}]}}'
+  --overrides '{"spec":{"containers":[{"name":"kfleet-db-backup","image":"alpine:3.20","command":["sh","-ec","apk add --no-cache sqlite >/dev/null && sqlite3 /data/kfleet.db \".backup /data/kfleet.db.bak\""],"volumeMounts":[{"name":"data","mountPath":"/data"}]}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"kfleet-hub"}}]}}'
 kubectl -n kfleet-system scale deploy/kfleet-hub --replicas=1
 ```
+
+A backup holds the same password hashes as the database, so keep it readable
+only by its owner.
 
 #### Restore
 
