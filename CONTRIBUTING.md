@@ -71,6 +71,7 @@ While you work on the web UI, start the hub as described in the README and run `
 To run the agent from source against your current kubectl context:
 
 ```bash
+KUBECONFIG="${KUBECONFIG:-$HOME/.kube/config}" \
 KFLEET_HUB_URL=http://localhost:8080 \
 KFLEET_HUB_TOKEN=local-dev-registration-token \
 KFLEET_CLUSTER_NAME=dev \
