@@ -159,7 +159,7 @@ export function ShareIncidentMenu({
               </ActionList.LeadingVisual>
               Copy Deep Link
               <ActionList.Description variant="block">
-                Preserves active tab, namespace, and search filter
+                Keeps the tab, namespace, table search, and selected pod
               </ActionList.Description>
             </ActionList.Item>
             <ActionList.Divider />

@@ -86,6 +86,7 @@ export function usePodLogs({
 
     const url = buildLogUrl(clusterId, namespace, pod, container, follow, previous, tailLines, sinceSeconds);
     let cancelled = false;
+    let replaceLines = false;
     const source = new EventSource(url);
     const abort = new AbortController();
     abortRef.current = abort;
@@ -124,13 +125,18 @@ export function usePodLogs({
 
     source.onopen = () => {
       if (cancelled) return;
+      // Every new connection starts with the recent lines again. The old lines
+      // stay until then: for a pod that is gone they are the only copy.
+      replaceLines = true;
       setStatus('streaming');
       setError(null);
     };
 
     source.onmessage = (event) => {
       if (cancelled) return;
-      setLines((previous) => [...previous, event.data]);
+      const replace = replaceLines;
+      replaceLines = false;
+      setLines((previous) => (replace ? [event.data] : [...previous, event.data]));
     };
 
     source.addEventListener('end', () => {

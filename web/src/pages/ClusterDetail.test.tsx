@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ClusterDetail from './ClusterDetail'
 import { AuthProvider } from '../auth/AuthContext'
+import { DETAIL_REFRESH_INTERVAL_MS } from '../hooks/useClusterDetail'
 import { api, ApiError } from '../lib/api'
 import type { ClusterStatus } from '../types/cluster'
 import type { PodInfo } from '../types/resources'
@@ -125,6 +126,7 @@ describe('ClusterDetail error states', () => {
     // after findByRole has already seen the heading commit to the DOM.
     await waitFor(() => expect(document.title).toBe('Cluster not found · kfleet'))
     expect(screen.getByRole('link', { name: 'Back to clusters' }).getAttribute('href')).toBe('/')
+    expect(screen.queryByRole('button', { name: 'Remove cluster' })).toBeNull()
   })
 
   it('keeps the retry banner and overview-unavailable state for other failures', async () => {
@@ -193,6 +195,40 @@ describe('ClusterDetail deep links', () => {
 
     const podSelect = (await screen.findByLabelText('Pod for log stream')) as HTMLSelectElement
     await waitFor(() => expect(podSelect.value).toBe('payments/api-7d9f'))
+  })
+
+  it('names the pod when a log link points to one that is gone', async () => {
+    renderDetail('cluster-a', '?tab=logs&pod=payments%2Fapi-old')
+
+    expect(await screen.findByText(/payments\/api-old is not in the latest snapshot/)).toBeTruthy()
+  })
+
+  it('says a cluster that never reported has no heartbeat', async () => {
+    vi.mocked(api.getClusterStatus).mockResolvedValue({
+      ...status,
+      cluster: { ...status.cluster, lastHeartbeat: '0001-01-01T00:00:00Z' },
+    })
+    renderDetail('cluster-a')
+
+    const label = await screen.findByText('Last heartbeat')
+    expect(label.closest('div')?.parentElement?.textContent).not.toMatch(/Dec 31|Jan 1/)
+  })
+
+  it('keeps the log view open when its pod disappears in a refresh', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      renderDetail('cluster-a', '?tab=logs&pod=payments%2Fapi-7d9f')
+      await waitFor(() => expect(api.getPods).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(screen.queryByText(/Choose a pod above/)).toBeNull())
+
+      vi.mocked(api.getPods).mockResolvedValue([pods[1]])
+      await act(async () => vi.advanceTimersByTimeAsync(DETAIL_REFRESH_INTERVAL_MS))
+
+      expect(api.getPods).toHaveBeenCalledTimes(2)
+      expect(screen.queryByText(/Choose a pod above/)).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('resolves a deep-linked pod by namespace when pod names collide', async () => {
