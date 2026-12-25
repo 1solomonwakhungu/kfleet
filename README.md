@@ -174,7 +174,7 @@ kfleet status                                  # check hub readiness
 kfleet open                                    # open the UI in your browser
 kfleet mcp-config --client claude-code         # print MCP setup for Claude, Cursor, or Codex
 kfleet mcp                                     # run the read-only stdio MCP server
-kfleet cleanup                                 # tear down all clusters and port-forward
+kfleet cleanup                                 # delete the clusters quickstart created
 ```
 
 From a source checkout, `./hack/quickstart.sh` builds images from your working tree and runs the same local stack.

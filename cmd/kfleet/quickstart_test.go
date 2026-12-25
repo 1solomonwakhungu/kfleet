@@ -97,6 +97,7 @@ func (h *quickstartHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.URL.Path == "/readyz":
+		_, _ = w.Write([]byte("ready"))
 	case r.URL.Path == "/api/v1/auth/login":
 		http.SetCookie(w, &http.Cookie{Name: "session", Value: "admin", Path: "/"})
 	case r.URL.Path == "/api/v1/clusters":

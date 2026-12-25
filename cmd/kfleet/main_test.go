@@ -54,6 +54,7 @@ func newTestApp(t *testing.T, runner commandRunner) (app, *bytes.Buffer, *bytes.
 		http:      http.DefaultClient,
 		open:      func(string) error { return nil },
 		runMCP:    func() error { return nil },
+		portInUse: func(int) bool { return false },
 	}, stdout, stderr
 }
 
@@ -171,7 +172,7 @@ func TestQuickstartChecksDependencies(t *testing.T) {
 }
 
 func TestCleanupUsesRecordedClusterCount(t *testing.T) {
-	runner := &fakeRunner{}
+	runner := &installedRunner{}
 	a, stdout, _ := newTestApp(t, runner)
 	if err := a.writeState(state{Clusters: 2, Port: 8080}); err != nil {
 		t.Fatal(err)
@@ -193,7 +194,7 @@ func TestCleanupUsesRecordedClusterCount(t *testing.T) {
 
 func TestStatusReportsReadyHub(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ready"))
 	}))
 	defer server.Close()
 
