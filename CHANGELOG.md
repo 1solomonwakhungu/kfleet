@@ -9,6 +9,13 @@ This changelog begins in September 2026; older releases (v0.1.0 through
 v0.1.2) predate it. Their notes live on the
 [GitHub releases page](https://github.com/1solomonwakhungu/kfleet/releases).
 
+## [0.6.1](https://github.com/1solomonwakhungu/kfleet/compare/v0.6.0...v0.6.1) (2026-12-25)
+
+
+### Documentation
+
+* **landing-page:** add specification tables, comparisons, and structured metadata ([#110](https://github.com/1solomonwakhungu/kfleet/issues/110)) ([e45e92a](https://github.com/1solomonwakhungu/kfleet/commit/e45e92af28ce97a1975facfc4fada9f02449ea18))
+
 ## [0.6.0](https://github.com/1solomonwakhungu/kfleet/compare/v0.5.0...v0.6.0) (2026-12-25)
 
 
