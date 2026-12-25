@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -24,10 +26,16 @@ const startedByEnv = "KFLEET_TEST_START_MARKER"
 // quickstart starts its port-forward, and exits.
 func TestMain(m *testing.M) {
 	if marker := os.Getenv(startedByEnv); marker != "" {
-		script := `sleep 0.5; echo "Handling connection for 8080"; echo "Handling connection for 8080" >&2; ps -o pgid= -p $$ > "$1.tmp"; mv "$1.tmp" "$1"`
-		if _, err := (execRunner{}).Start(context.Background(), "sh", "-c", script, "sh", marker); err != nil {
+		script := `sleep 0.5; echo "Handling connection for 8080"; echo "Handling connection for 8080" >&2; touch "$1"`
+		pid, err := (execRunner{}).Start(context.Background(), "sh", "-c", script, "sh", marker)
+		if err != nil {
 			os.Exit(1)
 		}
+		group, err := syscall.Getpgid(pid)
+		if err != nil {
+			os.Exit(1)
+		}
+		fmt.Print(group)
 		return
 	}
 	os.Exit(m.Run())
@@ -40,19 +48,19 @@ func TestStartedProcessOutlivesTheCommand(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "still-running")
 	parent := exec.Command(os.Args[0])
 	parent.Env = append(os.Environ(), startedByEnv+"="+marker)
-	if output, err := parent.CombinedOutput(); err != nil {
-		t.Fatalf("parent failed: %v\n%s", err, output)
+	output, err := parent.Output()
+	if err != nil {
+		t.Fatalf("parent failed: %v", err)
+	}
+	// Its own process group also protects it from Ctrl-C and from closing the
+	// terminal.
+	if group := string(output); group == strconv.Itoa(syscall.Getpgrp()) {
+		t.Errorf("background process shares process group %s with the terminal", group)
 	}
 
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		group, err := os.ReadFile(marker)
-		if err == nil {
-			// Its own process group also protects it from Ctrl-C and from
-			// closing the terminal.
-			if got := strings.TrimSpace(string(group)); got == strconv.Itoa(parentGroup(t)) {
-				t.Errorf("background process shares process group %s with the terminal", got)
-			}
+		if _, err := os.Stat(marker); err == nil {
 			return
 		}
 		if time.Now().After(deadline) {
@@ -60,19 +68,6 @@ func TestStartedProcessOutlivesTheCommand(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-}
-
-func parentGroup(t *testing.T) int {
-	t.Helper()
-	output, err := exec.Command("ps", "-o", "pgid=", "-p", strconv.Itoa(os.Getpid())).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	group, err := strconv.Atoi(strings.TrimSpace(string(output)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return group
 }
 
 // quickstartHub answers the hub calls quickstart makes. Agents register as
@@ -140,7 +135,7 @@ func quickstartApp(t *testing.T, runner commandRunner, hub http.Handler) (app, i
 // the dashboard showed no nodes and no pods.
 func TestQuickstartApprovesTheAgentsItInstalled(t *testing.T) {
 	hub := &quickstartHub{clusters: []string{"kfleet-1", "kfleet-2", "someone-elses"}, approved: map[string]bool{}}
-	a, port := quickstartApp(t, &fakeRunner{}, hub)
+	a, port := quickstartApp(t, &fakeRunner{output: []byte("172.18.0.1\n")}, hub)
 
 	args := []string{"quickstart", "--version", "1.2.3", "--clusters", "2", "--port", strconv.Itoa(port)}
 	if err := a.run(context.Background(), args); err != nil {
@@ -165,6 +160,8 @@ func (r *installedRunner) Output(ctx context.Context, name string, args ...strin
 	switch {
 	case name == "kind" && slices.Equal(args, []string{"get", "clusters"}):
 		return []byte("kfleet-1\nkfleet-2\nkfleet-3\n"), nil
+	case name == "docker" && args[0] == "network":
+		return []byte("172.18.0.1\n"), nil
 	case name == "helm" && args[0] == "status" && !r.agentInstalled:
 		return nil, errors.New("release: not found")
 	}
