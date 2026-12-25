@@ -123,7 +123,7 @@ lifecycle.
 | `GET` | `/api/v1/clusters/{id}/services` | Session | — | `200` service array | Latest snapshot services; optional `?namespace=`. |
 | `GET` | `/api/v1/clusters/{id}/deployments` | Session | — | `200` deployment array | Latest snapshot deployments; optional `?namespace=`. |
 | `GET` | `/api/v1/clusters/{id}/namespaces` | Session | — | `200` namespace array | Latest snapshot namespaces. |
-| `GET` | `/api/v1/clusters/{id}/events` | Session | — | `200` event array | Kubernetes events from the latest snapshot; optional `?namespace=`. The agent sends at most 100, warnings before other events. `involvedObject` names the object, such as `Pod/api-1`. |
+| `GET` | `/api/v1/clusters/{id}/events` | Session | — | `200` event array | Kubernetes events from the latest snapshot; optional `?namespace=`. The agent sends at most 100; when there are more, it drops other events before warnings. `involvedObject` names the object, such as `Pod/api-1`. |
 
 ## Agent endpoints
 

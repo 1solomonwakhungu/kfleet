@@ -69,8 +69,11 @@ func (o clientsetOpener) defaultContainer(ctx context.Context, namespace, pod st
 		if candidate.Name != pod {
 			continue
 		}
-		if name := candidate.Annotations["kubectl.kubernetes.io/default-container"]; name != "" {
-			return name
+		annotated := candidate.Annotations["kubectl.kubernetes.io/default-container"]
+		for _, container := range candidate.Spec.Containers {
+			if container.Name == annotated {
+				return annotated
+			}
 		}
 		if len(candidate.Spec.Containers) > 0 {
 			return candidate.Spec.Containers[0].Name

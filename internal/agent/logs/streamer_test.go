@@ -234,10 +234,16 @@ func TestStreamerPicksAContainer(t *testing.T) {
 			Name: "annotated", Namespace: "apps",
 			Annotations: map[string]string{"kubectl.kubernetes.io/default-container": "api"},
 		}, Spec: sidecarFirst},
+		// The annotation can outlive a renamed container.
+		&corev1.Pod{ObjectMeta: metav1.ObjectMeta{
+			Name: "outdated", Namespace: "apps",
+			Annotations: map[string]string{"kubectl.kubernetes.io/default-container": "app"},
+		}, Spec: sidecarFirst},
 	)
 	for _, test := range []struct{ pod, requested, want string }{
 		{"plain", "", "proxy"},
 		{"annotated", "", "api"},
+		{"outdated", "", "proxy"},
 		{"plain", "migrate", "migrate"},
 	} {
 		clientset.ClearActions()
