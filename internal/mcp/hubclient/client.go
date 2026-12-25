@@ -547,6 +547,11 @@ func (c *Client) ensureAuthenticated(ctx context.Context) error {
 		}
 		return fmt.Errorf("hub login returned %s", response.Status)
 	}
+	// The client only returns a Secure cookie over HTTPS or to localhost.
+	// Without it every request would fail as if the login had been wrong.
+	if c.httpClient.Jar != nil && len(response.Cookies()) > 0 && len(c.httpClient.Jar.Cookies(req.URL)) == 0 {
+		return fmt.Errorf("signed in to %s, but the hub's session cookie only works over HTTPS; use an https:// hub URL, or set KFLEET_SESSION_COOKIE_INSECURE=true on a hub you only reach over a trusted network", c.hubURL)
+	}
 	c.loggedIn = true
 	return nil
 }

@@ -92,7 +92,7 @@ func configureHubClient(ctx context.Context, hubURL, username, password string) 
 	defer cancel()
 	info, err := hub.GetRuntimeInfo(probeCtx)
 	if err != nil {
-		return nil, fmt.Errorf("KFLEET_HUB_USERNAME and KFLEET_HUB_PASSWORD are required (failed to probe hub demo mode: %w)", err)
+		return nil, fmt.Errorf("could not read hub information from %s: %w (KFLEET_HUB_USERNAME and KFLEET_HUB_PASSWORD are required unless the hub runs in demo mode)", hub.HubBaseURL(), err)
 	}
 	if !info.DemoMode {
 		return nil, errors.New("KFLEET_HUB_USERNAME and KFLEET_HUB_PASSWORD are required")

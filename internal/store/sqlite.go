@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -241,6 +242,9 @@ type sqliteStore struct {
 
 // Open opens a SQLite database at dbPath and applies its schema migrations.
 func Open(dbPath string) (Store, error) {
+	if err := prepareDatabaseFile(dbPath); err != nil {
+		return nil, fmt.Errorf("open sqlite database: %w", err)
+	}
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite database: %w", err)
@@ -359,6 +363,25 @@ func Open(dbPath string) (Store, error) {
 // journaling is unsupported.
 func isInMemoryPath(dbPath string) bool {
 	return dbPath == ":memory:" || strings.HasPrefix(dbPath, "file::memory:") || strings.Contains(dbPath, "mode=memory")
+}
+
+// prepareDatabaseFile creates a missing database file that only its owner can
+// read, because it stores password hashes. SQLite gives the -wal and -shm files
+// the same mode. It also turns an unusable path into an error that names the
+// path and the reason, which SQLite reports as "out of memory".
+func prepareDatabaseFile(dbPath string) error {
+	if isInMemoryPath(dbPath) || strings.HasPrefix(dbPath, "file:") {
+		return nil
+	}
+	path, _, _ := strings.Cut(dbPath, "?")
+	if path == "" {
+		return nil
+	}
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	return file.Close()
 }
 
 func (s *sqliteStore) CreateCluster(ctx context.Context, cluster types.Cluster) error {

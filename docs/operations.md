@@ -54,8 +54,8 @@ registration forever.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `KFLEET_HUB_URL` | required | Hub base URL the MCP server calls. |
-| `KFLEET_HUB_USERNAME` | required | Hub user for the MCP server. Use a dedicated `read_only` account. |
-| `KFLEET_HUB_PASSWORD` | required | Password for that user. |
+| `KFLEET_HUB_USERNAME` | required | Hub user for the MCP server. Use a dedicated `read_only` account. Not needed for a demo-mode hub. |
+| `KFLEET_HUB_PASSWORD` | required | Password for that user. Not needed for a demo-mode hub. |
 
 ### `kfleet` CLI (`cmd/kfleet`)
 
@@ -65,7 +65,7 @@ registration forever.
 | `KFLEET_HUB_PORT` | `8080` | Local hub port for `kfleet quickstart`. |
 | `KFLEET_ADMIN_USERNAME` | `admin` | Admin username used by `kfleet quickstart`. |
 | `KFLEET_ADMIN_PASSWORD` | generated | Admin password used by `kfleet quickstart`; a random one is generated and saved to local state when unset. |
-| `KFLEET_VERSION` | detected | Overrides the release version used by `kfleet version` and quickstart installs. |
+| `KFLEET_VERSION` | detected | Overrides the release version that `kfleet quickstart` installs. `kfleet version` always prints the version of the binary. |
 
 ### Webhook receiver (`cmd/webhook-receiver`)
 
