@@ -122,12 +122,10 @@ export function usePodLogs({
       }
     };
 
-    let opened = false;
     source.onopen = () => {
       if (cancelled) return;
-      // After a reconnect the hub sends the recent lines again.
-      if (opened) setLines([]);
-      opened = true;
+      // Every new connection starts with the recent lines again.
+      setLines([]);
       setStatus('streaming');
       setError(null);
     };

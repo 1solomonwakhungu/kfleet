@@ -191,6 +191,25 @@ describe('usePodLogs', () => {
     expect(result.current.lines).toEqual(['alpha', 'bravo', 'charlie']);
   });
 
+  it('does not repeat lines when the caller retries', async () => {
+    const eventSource = installFakeEventSource();
+    const { result } = renderHook(() => usePodLogs(options));
+    act(() => {
+      eventSource.instances[0].emitOpen();
+      eventSource.instances[0].emitMessage('alpha');
+      eventSource.instances[0].emit('stream-error', JSON.stringify({ message: 'the agent log channel closed' }));
+    });
+    expect(result.current.lines).toEqual(['alpha']);
+
+    act(() => result.current.retry());
+    act(() => {
+      eventSource.instances[1].emitOpen();
+      eventSource.instances[1].emitMessage('alpha');
+      eventSource.instances[1].emitMessage('bravo');
+    });
+    expect(result.current.lines).toEqual(['alpha', 'bravo']);
+  });
+
   it('opens a new stream when the caller retries', async () => {
     const eventSource = installFakeEventSource();
     vi.stubGlobal(

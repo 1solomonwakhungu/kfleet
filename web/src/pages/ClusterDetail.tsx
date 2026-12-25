@@ -223,7 +223,7 @@ export default function ClusterDetail() {
         </Flash>
       )}
 
-      <section className={styles.overview} aria-live="polite">
+      <section className={styles.overview} aria-live={detail.cluster ? 'off' : 'polite'}>
         {detail.cluster ? (
           <ClusterOverview cluster={detail.cluster} nodes={detail.nodes} />
         ) : detail.loading ? (
