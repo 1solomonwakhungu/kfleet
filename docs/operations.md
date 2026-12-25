@@ -156,6 +156,21 @@ to distinguish them.
   replacement) followed by a hub restart. Roll back by restoring the backup
   taken before the upgrade, because authentication data lives in the same
   database.
+- **Re-register each agent when you upgrade it.** The agent keeps its token in
+  memory, so the hub refuses the new pod with `409` as long as the cluster is
+  still registered (see
+  [Agent gets 409](#agent-gets-409-re-registering-cluster-already-registered-provide-the-current-agent-token-or-remove-the-cluster-first)).
+  Stop the agent, remove the cluster in the hub, upgrade, then approve the agent
+  on the Agents page:
+
+  ```bash
+  kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=0
+  # Remove the cluster on its page in the hub, or DELETE /api/v1/clusters/{id}.
+  # Then run your usual helm upgrade --install command with the new --version.
+  ```
+
+  The cluster gets a new ID. Its earlier alerts and timeline entries stay under
+  the old one. A restarted agent pod or node needs the same steps.
 - **Upgrade hub and agent charts together** when the release changes the
   wire protocol (for example, log streaming), and re-check the agent's
   RBAC rules against the chart's current `values.yaml`.
