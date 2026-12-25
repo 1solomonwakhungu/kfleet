@@ -351,7 +351,7 @@ export interface SiteCopy {
 }
 
 // Bumped automatically by release-please (see release-please-config.json extra-files).
-const version = '0.6.0' // x-release-please-version
+const version = '0.6.1' // x-release-please-version
 const releaseTag = `v${version}`
 
 const siteUrl = 'https://kfleet.harlo.dev'

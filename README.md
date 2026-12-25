@@ -153,7 +153,7 @@ Runs the embedded UI and API against an in-memory SQLite database seeded with th
 ```bash
 docker run --rm -p 8080:8080 \
   -e KFLEET_DEMO_MODE=true \
-  ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.0
+  ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.1
 ```
 
 Open <http://localhost:8080>.
@@ -202,7 +202,7 @@ export KFLEET_ADMIN_PASSWORD="$(openssl rand -base64 24)"
 
 helm upgrade --install kfleet-hub \
   oci://ghcr.io/1solomonwakhungu/charts/kfleet-hub \
-  --version 0.6.0 \
+  --version 0.6.1 \
   --namespace kfleet-system \
   --create-namespace \
   --set registration.token="$KFLEET_REGISTRATION_TOKEN" \
@@ -222,7 +222,7 @@ Expose the hub via Ingress, `LoadBalancer`, or `kubectl port-forward`. An agent 
 ```bash
 helm upgrade --install kfleet-agent \
   oci://ghcr.io/1solomonwakhungu/charts/kfleet-agent \
-  --version 0.6.0 \
+  --version 0.6.1 \
   --kube-context my-cluster \
   --namespace kfleet-system \
   --create-namespace \
@@ -244,7 +244,7 @@ Sign in to the hub UI as the bootstrap admin and approve the pending agent on th
 
 ## Use it from an AI client (MCP)
 
-Both the `kfleet` CLI (`kfleet mcp`, included with the Homebrew cask) and the `hub` binary (`hub mcp`, from [GitHub Releases](https://github.com/1solomonwakhungu/kfleet/releases) or Docker `ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.0 mcp`) run the read-only stdio MCP server against a kfleet hub's REST API.
+Both the `kfleet` CLI (`kfleet mcp`, included with the Homebrew cask) and the `hub` binary (`hub mcp`, from [GitHub Releases](https://github.com/1solomonwakhungu/kfleet/releases) or Docker `ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.1 mcp`) run the read-only stdio MCP server against a kfleet hub's REST API.
 
 ### Try MCP against the live demo (10 seconds, no credentials)
 
@@ -294,12 +294,12 @@ codex mcp add kfleet-demo \
   -- kfleet mcp
 ```
 
-Using the `hub` binary from GitHub Releases instead of Homebrew? Replace `kfleet mcp` with `/usr/local/bin/hub mcp` (or `docker run --rm -i -e KFLEET_HUB_URL=https://kfleet.sullylab.de ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.0 mcp`).
+Using the `hub` binary from GitHub Releases instead of Homebrew? Replace `kfleet mcp` with `/usr/local/bin/hub mcp` (or `docker run --rm -i -e KFLEET_HUB_URL=https://kfleet.sullylab.de ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.1 mcp`).
 
 ### Connect to your own hub
 
-1. Install `kfleet` via Homebrew (`brew install --cask 1solomonwakhungu/tap/kfleet`), download `kfleet` or `hub` for your OS/arch from [GitHub Releases](https://github.com/1solomonwakhungu/kfleet/releases) (e.g. `hub_0.6.0_darwin_arm64.tar.gz`),
-or run via Docker (`ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.0`).
+1. Install `kfleet` via Homebrew (`brew install --cask 1solomonwakhungu/tap/kfleet`), download `kfleet` or `hub` for your OS/arch from [GitHub Releases](https://github.com/1solomonwakhungu/kfleet/releases) (e.g. `hub_0.6.1_darwin_arm64.tar.gz`),
+or run via Docker (`ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.1`).
 2. Create a dedicated `read_only` user in the hub at `/admin/users`.
 3. Add kfleet to your MCP client:
 
@@ -355,7 +355,7 @@ or run via Docker (`ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.0`).
         "-e", "KFLEET_HUB_URL",
         "-e", "KFLEET_HUB_USERNAME",
         "-e", "KFLEET_HUB_PASSWORD",
-        "ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.0",
+        "ghcr.io/1solomonwakhungu/kfleet/hub:v0.6.1",
         "mcp"
       ],
       "env": {
