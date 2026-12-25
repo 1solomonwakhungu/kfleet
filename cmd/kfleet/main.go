@@ -472,14 +472,18 @@ func (a app) createCluster(ctx context.Context, current *state, name string) err
 		current.CreatedClusters[name] = id
 		return a.writeState(*current)
 	}
-	// kind removes a cluster it could not create, unless it was interrupted. Any
-	// other cluster with this name now is not from this run.
+	// kind removes a cluster it could not create, unless it was interrupted.
 	if interrupted {
 		fmt.Fprintf(a.stdout, "Deleting the unfinished cluster %s...\n", name)
 		if _, err := a.runner.Output(ctx, "kind", "delete", "cluster", "--name", name); err != nil {
 			fmt.Fprintln(a.stderr, err)
 			return createErr
 		}
+	}
+	// A cluster that is still there is either unfinished, because Docker stopped,
+	// or not from this run. Keep the record, so that the user is asked about it.
+	if existing, err := a.kindClusters(ctx); err != nil || slices.Contains(existing, name) {
+		return createErr
 	}
 	delete(current.CreatedClusters, name)
 	return errors.Join(createErr, a.writeState(*current))

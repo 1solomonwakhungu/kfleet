@@ -454,6 +454,32 @@ func TestUnfinishedClusterIsLeftToTheUser(t *testing.T) {
 	}
 }
 
+// kind cannot remove a cluster it failed to create when Docker has stopped.
+// Quickstart forgot that cluster, and every later quickstart and cleanup failed.
+func TestQuickstartRemembersAClusterWhenDockerStops(t *testing.T) {
+	m := &machine{}
+	m.meanwhile = map[string]func(){"kind create cluster --name kfleet-1": func() {
+		_ = m.create("kfleet-1")
+		m.dockerDown = true
+	}}
+	a, port := quickstartApp(t, m, healthyHub("kfleet-1"))
+	if err := a.run(context.Background(), quickstartArgs(1, port)); err == nil {
+		t.Fatal("quickstart reported success")
+	}
+	m.dockerDown = false
+
+	const command = "kind delete cluster --name kfleet-1"
+	if err := a.run(context.Background(), quickstartArgs(1, port)); err == nil || !strings.Contains(err.Error(), command) {
+		t.Errorf("quickstart error = %v, want it to mention %q", err, command)
+	}
+	stdout := &bytes.Buffer{}
+	a.stdout = stdout
+	mustRun(t, a, "cleanup")
+	if !strings.Contains(stdout.String(), command) {
+		t.Errorf("cleanup output = %q, want it to mention %q", stdout, command)
+	}
+}
+
 func TestCleanupNamesAClusterItCannotFind(t *testing.T) {
 	m := &machine{}
 	a, port := quickstartApp(t, m, healthyHub("kfleet-1"))
