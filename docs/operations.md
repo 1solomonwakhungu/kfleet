@@ -49,6 +49,30 @@ registration forever.
 | `KFLEET_HUB_CA` | unset | PEM-encoded CA bundle (one or more certificates) used to verify the hub's TLS certificate. Unset means system roots, which is correct for publicly trusted certificates. Must contain at least one valid PEM certificate. |
 | `KUBECONFIG` | inherited | Kubernetes credentials for the in-cluster or kubeconfig-based collector. |
 
+#### Agents behind a proxy
+
+The agent honors `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY`, also for the log
+WebSocket. The chart has no value for them, so set them on the Deployment after
+the first install:
+
+```bash
+kubectl -n kfleet-system set env deploy/kfleet-agent \
+  HTTP_PROXY=http://proxy.example.com:3128 \
+  HTTPS_PROXY=http://proxy.example.com:3128 \
+  'NO_PROXY=$(KUBERNETES_SERVICE_HOST)'
+```
+
+`$(KUBERNETES_SERVICE_HOST)` is the address of the cluster's own API server.
+Without it, the agent reads its cluster through the proxy too. Add the hub's host
+name when the agent should reach the hub directly, for example
+`,kfleet-hub.kfleet-system.svc` for a hub in the same cluster. `helm upgrade`
+keeps the variables.
+
+This restarts the pod, and the hub refuses a restarted agent whose cluster it
+already knows. If the agent has reached the hub before, first stop it
+(`kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=0`) and remove its
+cluster in the hub. Then set the variables, scale back to 1, and approve it again.
+
 ### MCP server (`cmd/mcp`, or `cmd/hub mcp`)
 
 | Variable | Default | Meaning |
@@ -156,9 +180,33 @@ agent cannot read its cluster's API server. Watch agent logs for
   tenant/security-context columns — and seeds the two default alert rules.
   Existing cluster and agent records stay in place. There is no separate
   migration step to run; upgrade is a normal `helm upgrade` (or binary
-  replacement) followed by a hub restart. Roll back by restoring the backup
-  taken before the upgrade, because authentication data lives in the same
-  database.
+  replacement) followed by a hub restart. After skipping versions, use
+  `--reset-then-reuse-values` instead of `--reuse-values`, which leaves out
+  settings that are new in the hub chart.
+- **Roll back without a restore if you can.** The migrations only add to the
+  database, so the previous version starts on the upgraded data. Restoring the
+  backup also restores the agent tokens of that moment. An agent from 0.5.0 or
+  earlier gets a new token whenever it misses a heartbeat. If that happened since
+  the backup, the hub refuses it with `409`.
+  Making the backup can already cause that, because it stops the hub. Remove
+  each refused cluster in the hub and approve its agent again.
+- **Agents from 0.1.x** cannot reconnect once the hub has been away for a
+  heartbeat (15 seconds). Upgrade them together with the hub.
+- **Re-register each agent when you upgrade it.** The agent keeps its token in
+  memory, so the hub refuses the new pod with `409` as long as the cluster is
+  still registered (see
+  [Agent gets 409](#agent-gets-409-re-registering-cluster-already-registered-provide-the-current-agent-token-or-remove-the-cluster-first)).
+  Stop the agent, remove the cluster in the hub, upgrade, then approve the agent
+  on the Agents page:
+
+  ```bash
+  kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=0
+  # Remove the cluster on its page in the hub, or DELETE /api/v1/clusters/{id}.
+  # Then run your usual helm upgrade --install command with the new --version.
+  ```
+
+  The cluster gets a new ID. Its earlier alerts and timeline entries stay under
+  the old one. A restarted agent pod or node needs the same steps.
 - **Upgrade hub and agent charts together** when the release changes the
   wire protocol (for example, log streaming), and re-check the agent's
   RBAC rules against the chart's current `values.yaml`.
@@ -207,10 +255,19 @@ Re-registration rotates the cluster's agent token, so the hub demands proof
 the caller still holds the current credential (`existingAgentToken`). The
 bundled agent carries its token in memory and re-registers fine, but a
 restarted agent process has lost it and the hub never re-issues a stored
-token. **Fix:** remove the cluster (operator or admin, from the cluster
-detail page or `DELETE /api/v1/clusters/{id}`) and let the agent register
-fresh. This is the supported recovery path today; there is no agent-token
-reset endpoint.
+token. **Fix:** stop the agent, remove the cluster (operator or admin, from the
+cluster detail page or `DELETE /api/v1/clusters/{id}`), then start the agent and
+approve it. If an old agent pod is still running when you remove the cluster, as
+during a rolling update, it can register first and the new pod stays refused:
+
+```bash
+kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=0
+# Remove the cluster in the hub, then:
+kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=1
+```
+
+This is the supported recovery path today; there is no agent-token reset
+endpoint.
 
 ### Pod logs return 503 "no agent is connected for this cluster"
 
