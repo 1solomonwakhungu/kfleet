@@ -63,9 +63,15 @@ kubectl -n kfleet-system set env deploy/kfleet-agent \
 ```
 
 `$(KUBERNETES_SERVICE_HOST)` is the address of the cluster's own API server.
-Without it, the agent reads its cluster through the proxy too. `helm upgrade`
-keeps the variables. An agent that has already registered needs the steps under
-[Upgrades](#upgrades), because this restarts its pod.
+Without it, the agent reads its cluster through the proxy too. Add the hub's host
+name when the agent should reach the hub directly, for example
+`,kfleet-hub.kfleet-system.svc` for a hub in the same cluster. `helm upgrade`
+keeps the variables.
+
+This restarts the pod, and the hub refuses a restarted agent whose cluster it
+already knows. If the agent has reached the hub before, first stop it
+(`kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=0`) and remove its
+cluster in the hub. Then set the variables, scale back to 1, and approve it again.
 
 ### MCP server (`cmd/mcp`, or `cmd/hub mcp`)
 
@@ -173,7 +179,7 @@ to distinguish them.
   migration step to run; upgrade is a normal `helm upgrade` (or binary
   replacement) followed by a hub restart. After skipping versions, use
   `--reset-then-reuse-values` instead of `--reuse-values`, which leaves out
-  settings that are new in the chart.
+  settings that are new in the hub chart.
 - **Roll back without a restore if you can.** The migrations only add to the
   database, so the previous version starts on the upgraded data. Restoring the
   backup also restores the agent tokens of that moment. An agent that missed a
@@ -193,7 +199,11 @@ to distinguish them.
   kubectl -n kfleet-system scale deploy/kfleet-agent --replicas=0
   # Remove the cluster on its page in the hub, or DELETE /api/v1/clusters/{id}.
   # Then run your usual helm upgrade --install command with the new --version.
+  # With Helm 4, add --force-conflicts.
   ```
+
+  Helm 4 needs the flag because `kubectl scale` made kubectl the owner of the
+  replica count. Without it the upgrade fails and the agent stays stopped.
 
   The cluster gets a new ID. Its earlier alerts and timeline entries stay under
   the old one. A restarted agent pod or node needs the same steps.
