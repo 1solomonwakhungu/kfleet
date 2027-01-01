@@ -11,22 +11,22 @@
     "test:run": "vitest run"
   },
   "dependencies": {
-    "@primer/octicons-react": "^19.43.0",
-    "@primer/primitives": "^11.10.0",
-    "@primer/react": "^38.48.0",
+    "@primer/octicons-react": "^19.44.0",
+    "@primer/primitives": "^11.10.1",
+    "@primer/react": "^38.50.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7",
-    "zustand": "^5.1.0"
+    "react-router-dom": "^7.18.8",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^22.10.5",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.0.4",
-    "jsdom": "^31.0.1",
-    "typescript": "~5.6.3",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
+    "typescript": "~5.9.3",
     "vite": "^8.1.5",
     "vitest": "^5.1.1"
   }
